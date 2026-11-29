@@ -65,6 +65,39 @@
                 app:layout_constraintStart_toStartOf="parent"
                 app:layout_constraintTop_toTopOf="parent" />
 
+            <!-- Public comment written by the moderator when validating the report. -->
+            <TextView
+                android:id="@+id/info_window_comment"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="20dp"
+                android:layout_marginTop="6dp"
+                android:layout_marginEnd="20dp"
+                android:textColor="@color/white"
+                android:textStyle="italic"
+                android:visibility="gone"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toBottomOf="@+id/info_window_title"
+                tools:text="Reported to the city lighting service."
+                tools:visibility="visible" />
+
+            <!-- Voice memo player, only in the dashboard list (map info windows are static images). -->
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/info_window_play"
+                style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="20dp"
+                android:layout_marginTop="6dp"
+                android:text="@string/play_voice_memo"
+                android:textColor="@color/white"
+                android:visibility="gone"
+                app:strokeColor="@color/white"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toBottomOf="@+id/info_window_comment"
+                tools:visibility="visible" />
+
             <ImageView
                 android:id="@+id/image_viewem_ergency_icon"
                 android:layout_width="wrap_content"
@@ -72,7 +105,7 @@
                 app:layout_constraintBottom_toBottomOf="parent"
                 app:layout_constraintEnd_toEndOf="parent"
                 app:layout_constraintStart_toStartOf="parent"
-                app:layout_constraintTop_toBottomOf="@+id/info_window_title"
+                app:layout_constraintTop_toBottomOf="@+id/info_window_play"
                 app:layout_constraintVertical_bias="0.0"
                 app:srcCompat="@drawable/emergency_icon" />
 

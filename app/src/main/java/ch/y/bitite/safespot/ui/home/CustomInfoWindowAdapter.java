@@ -21,10 +21,12 @@ public class CustomInfoWindowAdapter implements GoogleMap.InfoWindowAdapter {
 
     private final View mWindow;
     private final ImageLoader imageLoader;
+    private final Context context;
 
     @SuppressLint("InflateParams")
     public CustomInfoWindowAdapter(Context context) {
         this.imageLoader = new ImageLoader(context);
+        this.context = context;
         mWindow = LayoutInflater.from(context).inflate(R.layout.info_window_layout, null);
     }
 
@@ -49,11 +51,8 @@ public class CustomInfoWindowAdapter implements GoogleMap.InfoWindowAdapter {
             TextView descriptionUi = view.findViewById(R.id.info_window_date);
             ImageView imageUi = view.findViewById(R.id.info_window_image);
             String title = reportClusterItem.getTitle();
-            if (title != null) {
-                titleUi.setText(title);
-            } else {
-                titleUi.setText("");
-            }
+            // A voice-memo-only report has no text.
+            titleUi.setText(title != null && !title.isEmpty() ? title : context.getString(R.string.voice_memo_only));
 
             String date = reportClusterItem.getDate();
             if (date != null) {
@@ -62,6 +61,11 @@ public class CustomInfoWindowAdapter implements GoogleMap.InfoWindowAdapter {
             } else {
                 descriptionUi.setText("");
             }
+
+            TextView commentUi = view.findViewById(R.id.info_window_comment);
+            String comment = reportClusterItem.getComment();
+            commentUi.setVisibility(comment == null || comment.isEmpty() ? View.GONE : View.VISIBLE);
+            commentUi.setText(comment);
 
             imageLoader.loadImage(reportClusterItem.getImageFileName(), imageUi, new ImageLoader.ImageLoadCallback() {
                 @Override
