@@ -36,11 +36,13 @@ import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.core.content.ContextCompat;
+import androidx.core.content.FileProvider;
 import androidx.fragment.app.Fragment;
 import androidx.lifecycle.ViewModelProvider;
 import androidx.navigation.fragment.NavHostFragment;
 
 import com.google.android.gms.maps.model.LatLng;
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
 import java.io.File;
 import java.io.IOException;
@@ -134,7 +136,7 @@ public class AddReportFragment extends Fragment implements LocationHelper.Locati
         buttonHelper.setupAddReportButtonListeners();
         imageView = binding.imageView;
         ImageView imageAddImage = binding.imageView;
-        imageAddImage.setOnClickListener(v -> checkPermissionAndOpenGallery());
+        imageAddImage.setOnClickListener(v -> choosePhotoSource());
 
         if (savedInstanceState != null) {
             editTextDescription.setText(savedInstanceState.getString(KEY_DESCRIPTION));
@@ -274,6 +276,62 @@ public class AddReportFragment extends Fragment implements LocationHelper.Locati
                     openGallery();
                 } else {
                     Toast.makeText(getContext(), R.string.permission_denied_read_media_images, Toast.LENGTH_SHORT).show();
+                }
+            });
+
+    /**
+     * Lets the user take a photo with the camera or pick one from the gallery.
+     */
+    private void choosePhotoSource() {
+        new MaterialAlertDialogBuilder(requireContext())
+                .setTitle(R.string.add_photo)
+                .setItems(new CharSequence[]{getString(R.string.take_photo), getString(R.string.choose_from_gallery)}, (dialog, which) -> {
+                    if (which == 0) {
+                        checkPermissionAndOpenCamera();
+                    } else {
+                        checkPermissionAndOpenGallery();
+                    }
+                })
+                .show();
+    }
+
+    // The app declares CAMERA, so Android requires it to be granted before ACTION_IMAGE_CAPTURE.
+    private void checkPermissionAndOpenCamera() {
+        if (ContextCompat.checkSelfPermission(requireContext(), Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+            openCamera();
+        } else {
+            cameraPermissionLauncher.launch(Manifest.permission.CAMERA);
+        }
+    }
+
+    private final ActivityResultLauncher<String> cameraPermissionLauncher =
+            registerForActivityResult(new ActivityResultContracts.RequestPermission(), granted -> {
+                if (granted) {
+                    openCamera();
+                } else {
+                    Toast.makeText(getContext(), R.string.permission_denied_camera, Toast.LENGTH_SHORT).show();
+                }
+            });
+
+    /** Photo written by the camera app into the cache, shared through the FileProvider. */
+    private Uri pendingCameraUri;
+
+    private void openCamera() {
+        File folder = new File(requireContext().getCacheDir(), "camera");
+        if (!folder.exists() && !folder.mkdirs()) {
+            Toast.makeText(getContext(), R.string.error_reading_image, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        File photo = new File(folder, "photo_" + System.currentTimeMillis() + ".jpg");
+        pendingCameraUri = FileProvider.getUriForFile(requireContext(), requireContext().getPackageName() + ".fileprovider", photo);
+        takePictureLauncher.launch(pendingCameraUri);
+    }
+
+    private final ActivityResultLauncher<Uri> takePictureLauncher =
+            registerForActivityResult(new ActivityResultContracts.TakePicture(), saved -> {
+                if (Boolean.TRUE.equals(saved) && pendingCameraUri != null && binding != null) {
+                    selectedImageUri = pendingCameraUri;
+                    imageView.setImageURI(selectedImageUri);
                 }
             });
 
@@ -565,6 +623,8 @@ public class AddReportFragment extends Fragment implements LocationHelper.Locati
                 selectedDateTime.get(Calendar.MONTH),
                 selectedDateTime.get(Calendar.DAY_OF_MONTH)
         );
+        // An incident cannot be in the future (the API refuses it).
+        datePickerDialog.getDatePicker().setMaxDate(System.currentTimeMillis());
         datePickerDialog.show();
     }
 

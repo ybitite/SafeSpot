@@ -19,7 +19,6 @@
     <!-- Needed for voice memos (was missing, so recording was always denied). -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.CAMERA" />
-    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <application
         android:name=".SafeSpotApplication"
@@ -48,6 +47,17 @@
             </intent-filter>
         </activity>
         <activity android:name=".ui.FullScreenImageActivity" />
+
+        <!-- Shares a cache file with the camera app (photo taken from "Add report"). -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
 
     </application>
 
