@@ -21,4 +21,19 @@
     <string name="error_adding_report_after_multiple_retries">"Errore nell'aggiunta della segnalazione dopo diversi tentativi : "</string>
     <string name="error_fetching_validated_reports">"Errore nel recupero delle segnalazioni convalidate : "</string>
     <string name="report_added_successfully">Segnalazione aggiunta con successo !</string>
+    <string name="error_network">Nessuna connessione al server SafeSpot.</string>
+    <string name="error_too_many_reports">Troppe segnalazioni inviate da questa rete. Riprova più tardi.</string>
+    <string name="error_report_refused">Segnalazione rifiutata:</string>
+    <string name="play_voice_memo">Ascolta il memo vocale</string>
+    <string name="stop_voice_memo">Stop</string>
+    <string name="error_playing_audio">Impossibile riprodurre il memo vocale.</string>
+    <string name="voice_memo_only">Memo vocale</string>
+    <string name="dashboard_empty">Ancora nessuna segnalazione convalidata.</string>
+    <string name="dashboard_no_match">Nessuna segnalazione corrisponde alla ricerca.</string>
+    <string name="refresh_button_content_description">Aggiorna le segnalazioni</string>
+    <string name="map_key_missing">Mappa non disponibile: questa versione non ha una chiave Google Maps (vedi README).</string>
+    <string name="add_photo">Aggiungi una foto</string>
+    <string name="take_photo">Scatta una foto</string>
+    <string name="choose_from_gallery">Scegli dalla galleria</string>
+    <string name="permission_denied_camera">Accesso alla fotocamera negato</string>
 </resources>

@@ -21,4 +21,19 @@
     <string name="error_adding_report_after_multiple_retries">" : خطأ في إضافة التقرير بعد عدة محاولات"</string>
     <string name="error_fetching_validated_reports">" : خطأ في جلب التقارير المعتمدة"</string>
     <string name="report_added_successfully">" ! تم إضافة التقرير بنجاح"</string>
+    <string name="error_network">لا يوجد اتصال بخادم SafeSpot.</string>
+    <string name="error_too_many_reports">تم إرسال عدد كبير من البلاغات من هذه الشبكة. حاول مرة أخرى لاحقًا.</string>
+    <string name="error_report_refused">تم رفض البلاغ:</string>
+    <string name="play_voice_memo">تشغيل الرسالة الصوتية</string>
+    <string name="stop_voice_memo">إيقاف</string>
+    <string name="error_playing_audio">تعذر تشغيل الرسالة الصوتية.</string>
+    <string name="voice_memo_only">رسالة صوتية</string>
+    <string name="dashboard_empty">لا توجد بلاغات معتمدة بعد.</string>
+    <string name="dashboard_no_match">لا يوجد بلاغ يطابق البحث.</string>
+    <string name="refresh_button_content_description">تحديث البلاغات</string>
+    <string name="map_key_missing">الخريطة غير متاحة: هذه النسخة بدون مفتاح Google Maps (راجع README).</string>
+    <string name="add_photo">إضافة صورة</string>
+    <string name="take_photo">التقاط صورة</string>
+    <string name="choose_from_gallery">الاختيار من المعرض</string>
+    <string name="permission_denied_camera">تم رفض إذن الكاميرا</string>
 </resources>

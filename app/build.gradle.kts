@@ -36,6 +36,7 @@ android {
         buildConfigField("String", "BASE_URL_IMAGES", "\"${apiBaseUrl}uploads/\"")
         // Google Maps key injected into AndroidManifest.xml (${MAPS_API_KEY}), never hard-coded.
         manifestPlaceholders["MAPS_API_KEY"] = config("MAPS_API_KEY")
+        buildConfigField("boolean", "MAPS_KEY_CONFIGURED", config("MAPS_API_KEY").isNotBlank().toString())
     }
 
     buildTypes {
@@ -94,6 +95,9 @@ dependencies {
     annotationProcessor(libs.room.compiler)
 
     testImplementation(libs.junit)
+    testImplementation(libs.mockito.core)
+    testImplementation(libs.core.testing)
+    testImplementation(libs.mockwebserver)
     androidTestImplementation(libs.ext.junit)
     androidTestImplementation(libs.espresso.core)
 }
