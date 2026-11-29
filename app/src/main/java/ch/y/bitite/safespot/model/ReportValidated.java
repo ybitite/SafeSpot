@@ -65,9 +65,9 @@ public class ReportValidated {
     private final String dateTimeValidationString;
 
     @Ignore
-    private ZonedDateTime dateTime;
+    private transient ZonedDateTime dateTime; // derived, never (de)serialized by Gson
     @Ignore
-    private ZonedDateTime dateTimeValidation;
+    private transient ZonedDateTime dateTimeValidation; // derived, never (de)serialized by Gson
 
     /**
      * Constructs a new ReportValidated object.
@@ -265,6 +265,10 @@ public class ReportValidated {
      * @return The date and time as a ZonedDateTime.
      */
     public ZonedDateTime getDate() {
+        // Gson builds objects without calling the constructor: parse on first use in that case.
+        if (dateTime == null && dateTimeString != null) {
+            parseDateTime(dateTimeString, true);
+        }
         return dateTime;
     }
 

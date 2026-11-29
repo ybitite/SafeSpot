@@ -1,16 +1,16 @@
 package ch.y.bitite.safespot.repository;
 
 import android.content.Context;
-import android.graphics.Bitmap;
-import android.graphics.BitmapFactory;
+import android.os.Handler;
+import android.os.Looper;
 import android.util.Log;
 
 import androidx.annotation.NonNull;
+import androidx.annotation.VisibleForTesting;
 
-import java.io.ByteArrayOutputStream;
 import java.io.File;
-import java.io.FileOutputStream;
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.List;
 
 import javax.inject.Inject;
@@ -18,248 +18,190 @@ import javax.inject.Inject;
 import ch.y.bitite.safespot.R;
 import ch.y.bitite.safespot.model.Report;
 import ch.y.bitite.safespot.model.ReportValidated;
+import ch.y.bitite.safespot.network.ApiErrorParser;
 import ch.y.bitite.safespot.network.ApiService;
+import ch.y.bitite.safespot.utils.ImageCompressor;
 import okhttp3.MediaType;
 import okhttp3.MultipartBody;
 import okhttp3.RequestBody;
+import okhttp3.ResponseBody;
 import retrofit2.Call;
 import retrofit2.Callback;
 import retrofit2.Response;
 
 /**
- * Data source for managing Report data from the remote API.
+ * Data source for the SafeSpotAPI backend: paginated download of validated reports and report
+ * submission with a retry policy for transient errors.
  */
 public class ReportRemoteDataSource {
-    private static final String API_ERROR_TAG = "API_ERROR";
-    private static final String API_SUCCESS_TAG = "API_SUCCESS";
-    private static final int MAX_RETRIES = 5;
-    private static final int MAX_IMAGE_WIDTH = 1024; // Maximum width for the compressed image
-    private static final int MAX_IMAGE_HEIGHT = 768; // Maximum height for the compressed image
-    private static final int IMAGE_QUALITY = 80; // Quality of the compressed image (0-100)
+    private static final String TAG = "ReportRemoteDataSource";
+
+    /** Reports requested per page (the API accepts up to 500). */
+    static final int PAGE_SIZE = 200;
+    /** Safety stop: at most 50 pages (10 000 reports) per refresh. */
+    static final int MAX_PAGES = 50;
+    static final int MAX_RETRIES = 5;
+    static final long RETRY_DELAY_MS = 3000;
+
+    /** Schedules a delayed retry; replaced by an immediate one in unit tests. */
+    public interface RetryScheduler {
+        void schedule(Runnable action, long delayMs);
+    }
+
     private final ApiService apiService;
     private final Context context;
+    private final RetryScheduler retryScheduler;
+    private final ImageCompressor imageCompressor;
 
-    /**
-     * Constructor for ReportRemoteDataSource.
-     *
-     * @param apiService The ApiService for network requests.
-     */
     @Inject
     public ReportRemoteDataSource(ApiService apiService, Context context) {
+        this(apiService, context, (action, delayMs) -> new Handler(Looper.getMainLooper()).postDelayed(action, delayMs),
+                new ImageCompressor());
+    }
 
+    @VisibleForTesting
+    ReportRemoteDataSource(ApiService apiService, Context context, RetryScheduler retryScheduler, ImageCompressor imageCompressor) {
         this.apiService = apiService;
         this.context = context;
+        this.retryScheduler = retryScheduler;
+        this.imageCompressor = imageCompressor;
     }
 
     /**
-     * Fetches validated reports from the API.
-     *
-     * @param callback The callback to notify the result of the operation.
+     * Downloads all validated reports, page after page, and returns them in one list.
      */
     public void fetchValidatedReports(FetchValidatedReportsCallback callback) {
-        apiService.getValidatedReports().enqueue(new Callback<List<ReportValidated>>() {
+        fetchPage(1, new ArrayList<>(), callback);
+    }
+
+    private void fetchPage(int page, List<ReportValidated> accumulated, FetchValidatedReportsCallback callback) {
+        apiService.getValidatedReports(page, PAGE_SIZE).enqueue(new Callback<List<ReportValidated>>() {
             @Override
             public void onResponse(@NonNull Call<List<ReportValidated>> call, @NonNull Response<List<ReportValidated>> response) {
-                if (response.isSuccessful() && response.body() != null) {
-                    callback.onSuccess(response.body());
-                } else {
+                List<ReportValidated> body = response.body();
+                if (!response.isSuccessful() || body == null) {
                     callback.onFailure(context.getString(R.string.error_fetching_validated_reports) + response.code());
+                    return;
+                }
+                accumulated.addAll(body);
+                int total = parseTotal(response.headers().get("X-Total-Count"));
+                boolean more = body.size() == PAGE_SIZE && page < MAX_PAGES && (total < 0 || accumulated.size() < total);
+                if (more) {
+                    fetchPage(page + 1, accumulated, callback);
+                } else {
+                    callback.onSuccess(accumulated);
                 }
             }
 
             @Override
             public void onFailure(@NonNull Call<List<ReportValidated>> call, @NonNull Throwable t) {
-                callback.onFailure(context.getString(R.string.error_fetching_validated_reports) + t.getMessage());
+                callback.onFailure(context.getString(R.string.error_network));
             }
         });
     }
 
-    /**
-     * Adds a new report to the API.
-     *
-     * @param report     The Report object to add.
-     * @param imageFile  The file of the image.
-     * @param audioFile The file of the audio.
-     * @param callback   The callback to notify the result of the operation.
-     */
-    public void addReport(Report report, File imageFile, File audioFile, AddReportCallback callback) {
-        File compressedImageFile = null;
-        if (imageFile != null) {
-            compressedImageFile = compressImage(imageFile);
+    private static int parseTotal(String header) {
+        if (header == null) {
+            return -1;
         }
-        if (compressedImageFile != null || imageFile == null) {
-            addReportWithRetry(report, compressedImageFile, audioFile, callback, 0);
-        } else {
-            // The selected image could not be read or decoded.
-            callback.onFailure(context.getString(R.string.error_reading_image));
+        try {
+            return Integer.parseInt(header.trim());
+        } catch (NumberFormatException e) {
+            return -1;
         }
     }
 
     /**
-     * Adds a new report to the API with retry logic.
-     *
-     * @param report     The Report object to add.
-     * @param imageFile  The file of the image.
-     * @param audioFile The file of the audio.
-     * @param callback   The callback to notify the result of the operation.
-     * @param retryCount The current retry count.
+     * Sends a new report. The photo is compressed first; transient errors (network, 5xx, 408, 429)
+     * are retried, validation errors (400) are reported with the server's explanation.
      */
+    public void addReport(Report report, File imageFile, File audioFile, AddReportCallback callback) {
+        File compressedImageFile = null;
+        if (imageFile != null) {
+            compressedImageFile = imageCompressor.compress(imageFile);
+            if (compressedImageFile == null) {
+                // The selected image could not be read or decoded.
+                callback.onFailure(context.getString(R.string.error_reading_image));
+                return;
+            }
+        }
+        addReportWithRetry(report, compressedImageFile, audioFile, callback, 0);
+    }
+
     private void addReportWithRetry(Report report, File imageFile, File audioFile, AddReportCallback callback, int retryCount) {
         MultipartBody.Part imagePart = null;
         if (imageFile != null) {
-            RequestBody requestImageFile = RequestBody.create(imageFile, MediaType.parse("multipart/form-data"));
+            RequestBody requestImageFile = RequestBody.create(imageFile, MediaType.parse("image/jpeg"));
             imagePart = MultipartBody.Part.createFormData("image", imageFile.getName(), requestImageFile);
         }
         MultipartBody.Part audioPart = null;
         if (audioFile != null) {
-            RequestBody requestAudioFile = RequestBody.create(audioFile, MediaType.parse("multipart/form-data"));
+            RequestBody requestAudioFile = RequestBody.create(audioFile, MediaType.parse("audio/mp4"));
             audioPart = MultipartBody.Part.createFormData("audio", audioFile.getName(), requestAudioFile);
         }
 
-        RequestBody description = RequestBody.create(report.getDescription() != null ? report.getDescription() : "", MediaType.parse("text/plain"));
-        RequestBody longitude = RequestBody.create(String.valueOf(report.getLongitude()), MediaType.parse("text/plain"));
-        RequestBody latitude = RequestBody.create(String.valueOf(report.getLatitude()), MediaType.parse("text/plain"));
-        RequestBody dateTime = RequestBody.create(report.getDateTimeUtc() != null ? report.getDateTimeUtc() : "", MediaType.parse("text/plain"));
+        MediaType text = MediaType.parse("text/plain");
+        RequestBody description = RequestBody.create(report.getDescription() != null ? report.getDescription() : "", text);
+        RequestBody longitude = RequestBody.create(String.valueOf(report.getLongitude()), text);
+        RequestBody latitude = RequestBody.create(String.valueOf(report.getLatitude()), text);
+        RequestBody dateTime = RequestBody.create(report.getDateTimeUtc() != null ? report.getDateTimeUtc() : "", text);
 
-        Call<Void> call = apiService.addReport(imagePart, audioPart, description, longitude, latitude, dateTime);
-
-        call.enqueue(new Callback<Void>() {
+        apiService.addReport(imagePart, audioPart, description, longitude, latitude, dateTime).enqueue(new Callback<Void>() {
             @Override
             public void onResponse(@NonNull Call<Void> call, @NonNull Response<Void> response) {
                 if (response.isSuccessful()) {
-                    Log.d(API_SUCCESS_TAG, "Report added successfully!");
                     callback.onSuccess(context.getString(R.string.report_added_successfully));
+                    return;
+                }
+                int code = response.code();
+                Log.e(TAG, "Error adding report: " + code);
+                if (code == 429) {
+                    // Rate limited: retrying immediately would only make it worse.
+                    callback.onFailure(context.getString(R.string.error_too_many_reports));
+                } else if (isRetryable(code) && retryCount < MAX_RETRIES) {
+                    scheduleRetry(report, imageFile, audioFile, callback, retryCount + 1);
+                } else if (code >= 400 && code < 500) {
+                    String reason = ApiErrorParser.parse(readBody(response.errorBody()));
+                    callback.onFailure(context.getString(R.string.error_report_refused)
+                            + (reason != null ? " " + reason : ""));
                 } else {
-                    Log.e(API_ERROR_TAG, "Error adding report: " + response.code());
-                    // Only server-side or transient errors are worth retrying; a 4xx will fail again.
-                    boolean retryable = response.code() >= 500 || response.code() == 408 || response.code() == 429;
-                    if (retryable && retryCount < MAX_RETRIES) {
-                        retryAddReport(report, imageFile, audioFile, callback, retryCount + 1);
-                    } else {
-                        callback.onFailure(context.getString(R.string.error_adding_report_after_multiple_retries) + response.code());
-                    }
+                    callback.onFailure(context.getString(R.string.error_adding_report_after_multiple_retries) + code);
                 }
             }
 
             @Override
             public void onFailure(@NonNull Call<Void> call, @NonNull Throwable t) {
-                Log.e(API_ERROR_TAG, "Error adding report", t);
+                Log.e(TAG, "Error adding report", t);
                 if (retryCount < MAX_RETRIES) {
-                    retryAddReport(report, imageFile, audioFile, callback, retryCount + 1);
+                    scheduleRetry(report, imageFile, audioFile, callback, retryCount + 1);
                 } else {
-                    callback.onFailure(context.getString(R.string.error_adding_report_after_multiple_retries) + t.getMessage());
+                    callback.onFailure(context.getString(R.string.error_network));
                 }
             }
         });
     }
 
-    /**
-     * Retries adding a report to the API.
-     *
-     * @param report     The Report object to add.
-     * @param imageFile  The file of the image.
-     * @param audioFile The file of the audio.
-     * @param callback   The callback to notify the result of the operation.
-     * @param retryCount The current retry count.
-     */
-    private void retryAddReport(Report report, File imageFile, File audioFile, AddReportCallback callback, int retryCount) {
-
-        new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
-            Log.d(API_SUCCESS_TAG, "Retrying to add report... (Attempt " + (retryCount + 1) + ")");
-            addReportWithRetry(report, imageFile, audioFile, callback, retryCount);
-        }, 3000); // Retry after 3 seconds
+    /** Server errors and timeouts may succeed later; client errors will not. */
+    static boolean isRetryable(int code) {
+        return code >= 500 || code == 408;
     }
 
-    /**
-     * Compresses the image file.
-     *
-     * @param file The original image file.
-     * @return The compressed image file, or null if an error occurred.
-     */
-    private File compressImage(File file) {
-        if (file == null) {
+    private void scheduleRetry(Report report, File imageFile, File audioFile, AddReportCallback callback, int retryCount) {
+        retryScheduler.schedule(() -> {
+            Log.d(TAG, "Retrying to add report (attempt " + (retryCount + 1) + ")");
+            addReportWithRetry(report, imageFile, audioFile, callback, retryCount);
+        }, RETRY_DELAY_MS);
+    }
+
+    private static String readBody(ResponseBody body) {
+        if (body == null) {
             return null;
         }
         try {
-            // Decode the file into a Bitmap
-            BitmapFactory.Options options = new BitmapFactory.Options();
-            options.inJustDecodeBounds = true;
-            BitmapFactory.decodeFile(file.getAbsolutePath(), options);
-
-            // Calculate the scaling factor
-            int scale = 1;
-            while (options.outWidth / scale / 2 >= MAX_IMAGE_WIDTH &&
-                    options.outHeight / scale / 2 >= MAX_IMAGE_HEIGHT) {
-                scale *= 2;
-            }
-
-            // Decode the file with the scaling factor
-            options.inJustDecodeBounds = false;
-            options.inSampleSize = scale;
-            Bitmap bitmap = BitmapFactory.decodeFile(file.getAbsolutePath(), options);
-            if (bitmap == null) {
-                // Not a decodable image (corrupted file or unsupported format).
-                Log.e(API_ERROR_TAG, "compressImage: unable to decode " + file.getName());
-                return null;
-            }
-
-            // Resize the bitmap if necessary
-            bitmap = resizeBitmap(bitmap, MAX_IMAGE_WIDTH, MAX_IMAGE_HEIGHT);
-
-            // Compress the bitmap
-            ByteArrayOutputStream bos = new ByteArrayOutputStream();
-            bitmap.compress(Bitmap.CompressFormat.JPEG, IMAGE_QUALITY, bos);
-            byte[] bitmapData = bos.toByteArray();
-
-            // Create a new file for the compressed image
-            // The content is always JPEG, so the extension must be .jpg (the server keeps the extension).
-            String baseName = file.getName();
-            int dot = baseName.lastIndexOf('.');
-            if (dot > 0) {
-                baseName = baseName.substring(0, dot);
-            }
-            File compressedFile = new File(file.getParentFile(), "compressed_" + baseName + ".jpg");
-            try (FileOutputStream fos = new FileOutputStream(compressedFile)) {
-                fos.write(bitmapData);
-                fos.flush();
-            }
-
-            // Recycle the bitmap to free memory
-            bitmap.recycle();
-
-            return compressedFile;
+            return body.string();
         } catch (IOException e) {
-            Log.e(API_ERROR_TAG, "Error compressing image", e);
             return null;
         }
-    }
-
-    /**
-     * Resizes the bitmap to the specified maximum width and height.
-     *
-     * @param bitmap    The bitmap to resize.
-     * @param maxWidth  The maximum width.
-     * @param maxHeight The maximum height.
-     * @return The resized bitmap.
-     */
-    private Bitmap resizeBitmap(Bitmap bitmap, int maxWidth, int maxHeight) {
-        if (bitmap == null) {
-            return null;
-        }
-        int width = bitmap.getWidth();
-        int height = bitmap.getHeight();
-
-        if (width <= maxWidth && height <= maxHeight) {
-            return bitmap;
-        }
-
-        float ratio = Math.min((float) maxWidth / width, (float) maxHeight / height);
-        int newWidth = Math.round(ratio * width);
-        int newHeight = Math.round(ratio * height);
-
-        Bitmap resizedBitmap = Bitmap.createScaledBitmap(bitmap, newWidth, newHeight, true);
-        bitmap.recycle();
-        return resizedBitmap;
     }
 
     /**
