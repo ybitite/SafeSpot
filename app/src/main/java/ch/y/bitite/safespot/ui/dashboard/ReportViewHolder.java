@@ -51,14 +51,14 @@ public class ReportViewHolder extends RecyclerView.ViewHolder {
         textViewDescription.setText(report.getDescription());
         textViewLatitude.setText(String.valueOf(report.getLatitude()));
         textViewLongitude.setText(String.valueOf(report.getLongitude()));
-        String dateTimeFormatted = report.getDateTimeString().replace("T", " ");
+        String dateTimeFormatted = formatDateTime(report.getDateTimeString());
         textViewDateTime.setText(dateTimeFormatted);
 
         // Load the image using ImageLoader
         imageLoader.loadImage(report.getImage(), imageViewReport, new ImageLoader.ImageLoadCallback() {
             @Override
             public void onImageLoaded() {
-                Log.e("ReportAdapter", "Image loaded");
+                Log.d("ReportAdapter", "Image loaded");
 
             }
 
@@ -72,13 +72,13 @@ public class ReportViewHolder extends RecyclerView.ViewHolder {
 
     public void bindDetail(ReportValidated report) {
         info_window_title.setText(report.getDescription());
-        String dateTimeFormatted = report.getDateTimeString().replace("T", " ");
+        String dateTimeFormatted = formatDateTime(report.getDateTimeString());
         info_window_date.setText(dateTimeFormatted);
         // Load the image using ImageLoader
         imageLoader.loadImage(report.getImage(), info_window_image, new ImageLoader.ImageLoadCallback() {
             @Override
             public void onImageLoaded() {
-                Log.e("ReportAdapter", "Image loaded");
+                Log.d("ReportAdapter", "Image loaded");
 
             }
 
@@ -88,6 +88,13 @@ public class ReportViewHolder extends RecyclerView.ViewHolder {
 
             }
         });
+    }
+
+    /**
+     * Formats an ISO date ("2025-02-13T04:31:38") for display; reports without a date show an empty string.
+     */
+    private static String formatDateTime(String isoDateTime) {
+        return isoDateTime == null ? "" : isoDateTime.replace("T", " ");
     }
 
     public void setImageViewClickListener(String imageUrl) {

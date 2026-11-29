@@ -3,12 +3,11 @@ package ch.y.bitite.safespot.viewmodel;
 import android.util.Log;
 
 import androidx.lifecycle.LiveData;
-import androidx.lifecycle.MediatorLiveData;
 import androidx.lifecycle.MutableLiveData;
+import androidx.lifecycle.Observer;
 import androidx.lifecycle.ViewModel;
 
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 
@@ -16,6 +15,7 @@ import javax.inject.Inject;
 
 import ch.y.bitite.safespot.model.ReportValidated;
 import ch.y.bitite.safespot.repository.ReportRepository;
+import ch.y.bitite.safespot.utils.ReportListUtils;
 import dagger.hilt.android.lifecycle.HiltViewModel;
 import io.reactivex.rxjava3.android.schedulers.AndroidSchedulers;
 import io.reactivex.rxjava3.core.Observable;
@@ -25,18 +25,29 @@ import io.reactivex.rxjava3.schedulers.Schedulers;
 
 /**
  * ViewModel for the DashboardFragment.
- * This class handles the logic for displaying validated reports.
+ * This class handles the logic for displaying, sorting and searching validated reports.
  */
 @HiltViewModel
 public class DashboardViewModel extends ViewModel {
     private static final String TAG = "DashboardViewModel";
-    private final ReportRepository repository;
-    private final MutableLiveData<List<ReportValidated>> validatedReports = new MutableLiveData<>();
-    private final MediatorLiveData<List<ReportValidated>> filteredReports = new MediatorLiveData<>();
     private static final long REFRESH_INTERVAL = TimeUnit.HOURS.toMillis(2); // 2 hours
+
+    /** Sort state of the list: not sorted, newest first, oldest first. */
+    private enum SortMode { NONE, NEWEST_FIRST, OLDEST_FIRST }
+
+    private final ReportRepository repository;
+    private final MutableLiveData<List<ReportValidated>> filteredReports = new MutableLiveData<>();
     private final CompositeDisposable disposables = new CompositeDisposable();
-    private boolean isSortedByDate = false; // Ajout de la variable pour suivre l'état du tri
-    private boolean isAscending = false; // Ajout de la variable pour suivre l'ordre du tri
+    private final LiveData<List<ReportValidated>> cachedReports;
+    // Kept so it can be removed in onCleared() (observeForever would otherwise leak the ViewModel).
+    private final Observer<List<ReportValidated>> cacheObserver = reports -> {
+        if (reports != null) {
+            setAllReports(reports);
+        }
+    };
+
+    private List<ReportValidated> allReports = new ArrayList<>();
+    private SortMode sortMode = SortMode.NONE;
     private String currentSearchQuery = "";
 
     /**
@@ -48,14 +59,9 @@ public class DashboardViewModel extends ViewModel {
     public DashboardViewModel(ReportRepository repository) {
         this.repository = repository;
 
-        // Observe changes in the validated reports from the repository
-        repository.getAllValidatedReports().observeForever(reports -> {
-            if (reports != null) {
-                validatedReports.setValue(reports);
-                filterReports(currentSearchQuery);
-            }
-        });
-        filteredReports.addSource(validatedReports, reports -> filterReports(currentSearchQuery));
+        // Observe changes in the local cache (Room), filled by every successful fetch.
+        cachedReports = repository.getAllValidatedReports();
+        cachedReports.observeForever(cacheObserver);
 
         // Initial fetch of validated reports
         fetchValidatedReports();
@@ -64,14 +70,13 @@ public class DashboardViewModel extends ViewModel {
     }
 
     /**
-     * Gets the validated reports LiveData.
+     * Gets the reports to display (sorted and filtered).
      *
-     * @return The validated reports LiveData.
+     * @return The displayed reports LiveData.
      */
     public LiveData<List<ReportValidated>> getValidatedReports() {
         return filteredReports;
     }
-
 
     /**
      * Refreshes the validated reports from the API.
@@ -82,11 +87,8 @@ public class DashboardViewModel extends ViewModel {
             @Override
             public void onSuccess(List<ReportValidated> reports) {
                 Log.d(TAG, "fetchValidatedReports: Success - Received " + reports.size() + " reports");
-                if (isSortedByDate) {
-                    sortReportsByDate();
-                } else {
-                    validatedReports.setValue(reports);
-                }
+                // The current sort order and search are kept (they used to be lost or inverted on refresh).
+                setAllReports(reports);
             }
 
             @Override
@@ -119,46 +121,39 @@ public class DashboardViewModel extends ViewModel {
         super.onCleared();
         Log.d(TAG, "onCleared: ViewModel is being cleared");
         // Remove callbacks to prevent memory leaks
+        cachedReports.removeObserver(cacheObserver);
         disposables.clear();
     }
 
     /**
-     * Sorts the reports by date (most recent first).
+     * Toggles the sort by date: first click = newest first, then oldest first, and so on.
      */
     public void sortReportsByDate() {
-        List<ReportValidated> reports = validatedReports.getValue();
-        if (reports != null) {
-            if (isAscending) {
-                // Sort the reports by date in ascending order (oldest first)
-                reports.sort(Comparator.comparing(ReportValidated::getDateTimeString));
-            } else {
-                // Sort the reports by date in descending order (most recent first)
-                reports.sort((r1, r2) -> r2.getDateTimeString().compareTo(r1.getDateTimeString()));
-            }
-            validatedReports.setValue(reports);
-            filterReports(currentSearchQuery);
-            isAscending = !isAscending; // Toggle the sorting order
-            isSortedByDate = true;
-        } else {
-            isSortedByDate = false;
-        }
+        sortMode = sortMode == SortMode.NEWEST_FIRST ? SortMode.OLDEST_FIRST : SortMode.NEWEST_FIRST;
+        publish();
     }
 
+    /**
+     * Filters the displayed reports by description.
+     *
+     * @param query The search text typed by the user.
+     */
     public void filterReports(String query) {
-        currentSearchQuery = query;
-        List<ReportValidated> allReports = validatedReports.getValue();
-        List<ReportValidated> filteredList = new ArrayList<>();
+        currentSearchQuery = query == null ? "" : query;
+        publish();
+    }
 
-        if (allReports != null) {
-            for (ReportValidated report : allReports) {
-                if (report.getDescription() != null) {
-                    if (report.getDescription().toLowerCase().contains(query.toLowerCase())) {
-                        filteredList.add(report);
-                    }
-                }
+    private void setAllReports(List<ReportValidated> reports) {
+        allReports = new ArrayList<>(reports);
+        publish();
+    }
 
-            }
+    /** Applies the current sort and search to the full list and publishes the result. */
+    private void publish() {
+        List<ReportValidated> reports = allReports;
+        if (sortMode != SortMode.NONE) {
+            reports = ReportListUtils.sortByDate(reports, sortMode == SortMode.OLDEST_FIRST);
         }
-        filteredReports.setValue(filteredList);
+        filteredReports.setValue(ReportListUtils.filterByDescription(reports, currentSearchQuery));
     }
 }

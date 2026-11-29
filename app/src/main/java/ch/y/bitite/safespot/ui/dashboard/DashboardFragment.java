@@ -128,9 +128,7 @@ public class DashboardFragment extends Fragment implements DashboardButtonCallba
     @Override
     public void onRefreshClicked() {
         // Check if there are existing validated reports and fetch new ones if there are
-        if(dashboardViewModel.getValidatedReports().getValue() != null){
-            dashboardViewModel.fetchValidatedReports();
-        }
+        dashboardViewModel.fetchValidatedReports();
     }
 
     // Ajout de la méthode onSortClicked
