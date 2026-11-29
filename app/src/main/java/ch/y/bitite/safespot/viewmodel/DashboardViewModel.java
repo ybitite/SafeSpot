@@ -37,6 +37,8 @@ public class DashboardViewModel extends ViewModel {
 
     private final ReportRepository repository;
     private final MutableLiveData<List<ReportValidated>> filteredReports = new MutableLiveData<>();
+    private final MutableLiveData<Boolean> isLoading = new MutableLiveData<>(false);
+    private final MutableLiveData<String> errorMessage = new MutableLiveData<>(null);
     private final CompositeDisposable disposables = new CompositeDisposable();
     private final LiveData<List<ReportValidated>> cachedReports;
     // Kept so it can be removed in onCleared() (observeForever would otherwise leak the ViewModel).
@@ -83,19 +85,37 @@ public class DashboardViewModel extends ViewModel {
      */
     public void fetchValidatedReports() {
         Log.d(TAG, "fetchValidatedReports: Fetching validated reports");
+        isLoading.setValue(true);
         repository.fetchValidatedReports(new ReportRepository.FetchValidatedReportsCallback() {
             @Override
             public void onSuccess(List<ReportValidated> reports) {
                 Log.d(TAG, "fetchValidatedReports: Success - Received " + reports.size() + " reports");
                 // The current sort order and search are kept (they used to be lost or inverted on refresh).
+                isLoading.setValue(false);
                 setAllReports(reports);
             }
 
             @Override
             public void onFailure(String errorMessage) {
                 Log.e(TAG, "fetchValidatedReports: Error fetching validated reports: " + errorMessage);
+                isLoading.setValue(false);
+                // The cached reports stay displayed; the user is told they may be outdated.
+                DashboardViewModel.this.errorMessage.setValue(errorMessage);
             }
         });
+    }
+
+    public LiveData<Boolean> getIsLoading() {
+        return isLoading;
+    }
+
+    public LiveData<String> getErrorMessage() {
+        return errorMessage;
+    }
+
+    /** Clears the error once shown, so it is not shown again when the screen is recreated. */
+    public void clearErrorMessage() {
+        errorMessage.setValue(null);
     }
 
     /**

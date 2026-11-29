@@ -19,6 +19,20 @@
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent" />
 
+    <!-- Shown when the app was built without a Google Maps key (the map then stays blank). -->
+    <TextView
+        android:id="@+id/mapKeyMissingBanner"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:background="@color/red"
+        android:padding="12dp"
+        android:text="@string/map_key_missing"
+        android:textColor="@color/white"
+        android:visibility="gone"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent" />
+
     <!-- Button to add a new report -->
 
     <com.google.android.material.floatingactionbutton.ExtendedFloatingActionButton

@@ -28,6 +28,7 @@ import com.google.maps.android.clustering.ClusterManager;
 
 import java.util.List;
 
+import ch.y.bitite.safespot.BuildConfig;
 import ch.y.bitite.safespot.R;
 import ch.y.bitite.safespot.databinding.FragmentHomeBinding;
 import ch.y.bitite.safespot.model.ReportClusterItem;
@@ -73,6 +74,9 @@ public class HomeFragment extends Fragment implements OnMapReadyCallback, Locati
         View root = binding.getRoot();
 
         progressBar = binding.progressBarHome;
+
+        // Without a Maps key the map is blank: say so instead of showing an empty grey screen.
+        binding.mapKeyMissingBanner.setVisibility(BuildConfig.MAPS_KEY_CONFIGURED ? View.GONE : View.VISIBLE);
 
         mapView = binding.mapView;
         mapView.onCreate(savedInstanceState);
@@ -178,9 +182,9 @@ public class HomeFragment extends Fragment implements OnMapReadyCallback, Locati
                 Context context = getContext();
 
                 if (context != null) {
-                    Intent intent = new Intent(context, FullScreenImageActivity.class);
-                    intent.putExtra(FullScreenImageActivity.EXTRA_IMAGE_URL, imageUrl);
-                    context.startActivity(intent);
+                    // Report detail: photo, texts and voice memo.
+                    context.startActivity(FullScreenImageActivity.newIntent(context, imageUrl, marker.getAudio(),
+                            marker.getTitle(), marker.getComment(), marker.getDate()));
                 } else {
                     Log.e("MapFragment", "Context is null, cannot start FullScreenImageActivity");
                 }
