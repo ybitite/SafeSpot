@@ -17,38 +17,51 @@ import java.util.Objects;
  */
 public class FileUtils {
 
+    private static final String TAG = "FileUtils";
+
     /**
-     * Retrieves a File object from a given URI.
+     * Copies the content behind a URI (gallery picker, etc.) into the app cache directory.
      *
      * @param uri     The URI of the file.
      * @param context The application context.
-     * @return The File object, or null if an error occurred.
+     * @return The copied File, or null if the content could not be read.
      */
     public static File getFileFromUri(Uri uri, Context context) {
-        File file = null;
-        InputStream inputStream;
-        try {
-            String fileName = getFileName(uri, context);
-            if (fileName == null) {
-                fileName = "temp_image";
+        String fileName = sanitizeFileName(getFileName(uri, context));
+        File file = new File(context.getCacheDir(), fileName);
+        try (InputStream inputStream = context.getContentResolver().openInputStream(uri)) {
+            if (inputStream == null) {
+                Log.e(TAG, "getFileFromUri: no input stream for " + uri);
+                return null;
             }
-            file = new File(context.getCacheDir(), fileName);
-            inputStream = context.getContentResolver().openInputStream(uri);
-            FileOutputStream outputStream = new FileOutputStream(file);
-            if (inputStream != null) {
+            try (FileOutputStream outputStream = new FileOutputStream(file)) {
                 byte[] buffer = new byte[4 * 1024];
                 int read;
                 while ((read = inputStream.read(buffer)) != -1) {
                     outputStream.write(buffer, 0, read);
                 }
                 outputStream.flush();
-                outputStream.close();
             }
-            Objects.requireNonNull(inputStream).close();
-        } catch (IOException e) {
-            Log.e("FileUtils", "Error reading file from URI", e);
+            return file;
+        } catch (IOException | SecurityException e) {
+            Log.e(TAG, "Error reading file from URI", e);
+            return null;
         }
-        return file;
+    }
+
+    /**
+     * Keeps only the last path segment and replaces unsafe characters, so a provider-supplied
+     * display name can never point outside the cache directory.
+     */
+    static String sanitizeFileName(String name) {
+        if (name == null || name.trim().isEmpty()) {
+            return "temp_image";
+        }
+        String cleaned = name.substring(name.lastIndexOf('/') + 1).replaceAll("[^A-Za-z0-9._-]", "_");
+        if (cleaned.isEmpty() || cleaned.equals(".") || cleaned.equals("..")) {
+            return "temp_image";
+        }
+        return cleaned;
     }
 
     /**
@@ -68,11 +81,15 @@ public class FileUtils {
                         result = cursor.getString(index);
                     }
                 }
+            } catch (SecurityException e) {
+                Log.e(TAG, "getFileName: no access to " + uri, e);
             }
         }
         if (result == null) {
             result = uri.getPath();
-            Objects.requireNonNull(result);
+            if (result == null) {
+                return null;
+            }
             int cut = result.lastIndexOf('/');
             if (cut != -1) {
                 result = result.substring(cut + 1);

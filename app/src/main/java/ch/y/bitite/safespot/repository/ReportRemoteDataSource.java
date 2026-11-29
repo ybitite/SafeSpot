@@ -90,7 +90,8 @@ public class ReportRemoteDataSource {
         if (compressedImageFile != null || imageFile == null) {
             addReportWithRetry(report, compressedImageFile, audioFile, callback, 0);
         } else {
-            callback.onFailure("erreur");
+            // The selected image could not be read or decoded.
+            callback.onFailure(context.getString(R.string.error_reading_image));
         }
     }
 
@@ -130,7 +131,9 @@ public class ReportRemoteDataSource {
                     callback.onSuccess(context.getString(R.string.report_added_successfully));
                 } else {
                     Log.e(API_ERROR_TAG, "Error adding report: " + response.code());
-                    if (retryCount < MAX_RETRIES) {
+                    // Only server-side or transient errors are worth retrying; a 4xx will fail again.
+                    boolean retryable = response.code() >= 500 || response.code() == 408 || response.code() == 429;
+                    if (retryable && retryCount < MAX_RETRIES) {
                         retryAddReport(report, imageFile, audioFile, callback, retryCount + 1);
                     } else {
                         callback.onFailure(context.getString(R.string.error_adding_report_after_multiple_retries) + response.code());
@@ -161,7 +164,7 @@ public class ReportRemoteDataSource {
      */
     private void retryAddReport(Report report, File imageFile, File audioFile, AddReportCallback callback, int retryCount) {
 
-        new android.os.Handler().postDelayed(() -> {
+        new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
             Log.d(API_SUCCESS_TAG, "Retrying to add report... (Attempt " + (retryCount + 1) + ")");
             addReportWithRetry(report, imageFile, audioFile, callback, retryCount);
         }, 3000); // Retry after 3 seconds
@@ -194,6 +197,11 @@ public class ReportRemoteDataSource {
             options.inJustDecodeBounds = false;
             options.inSampleSize = scale;
             Bitmap bitmap = BitmapFactory.decodeFile(file.getAbsolutePath(), options);
+            if (bitmap == null) {
+                // Not a decodable image (corrupted file or unsupported format).
+                Log.e(API_ERROR_TAG, "compressImage: unable to decode " + file.getName());
+                return null;
+            }
 
             // Resize the bitmap if necessary
             bitmap = resizeBitmap(bitmap, MAX_IMAGE_WIDTH, MAX_IMAGE_HEIGHT);
@@ -204,11 +212,17 @@ public class ReportRemoteDataSource {
             byte[] bitmapData = bos.toByteArray();
 
             // Create a new file for the compressed image
-            File compressedFile = new File(file.getParentFile(), "compressed_" + file.getName());
-            FileOutputStream fos = new FileOutputStream(compressedFile);
-            fos.write(bitmapData);
-            fos.flush();
-            fos.close();
+            // The content is always JPEG, so the extension must be .jpg (the server keeps the extension).
+            String baseName = file.getName();
+            int dot = baseName.lastIndexOf('.');
+            if (dot > 0) {
+                baseName = baseName.substring(0, dot);
+            }
+            File compressedFile = new File(file.getParentFile(), "compressed_" + baseName + ".jpg");
+            try (FileOutputStream fos = new FileOutputStream(compressedFile)) {
+                fos.write(bitmapData);
+                fos.flush();
+            }
 
             // Recycle the bitmap to free memory
             bitmap.recycle();

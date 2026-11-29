@@ -68,4 +68,9 @@
     <string name="search_hint" translatable="false">Rechercher...</string>
     <string name="full_screen_image" translatable="false">full screen image</string>
 
+    <string name="error_reading_image" translatable="false">The selected image could not be read</string>
+    <string name="msg_record_voice_memo" translatable="false">Please record a voice memo</string>
+    <string name="msg_fill_description" translatable="false">Please fill the description field</string>
+    <string name="msg_fill_address" translatable="false">Please fill all address fields</string>
+    <string name="msg_invalid_address" translatable="false">Invalid address</string>
 </resources>
