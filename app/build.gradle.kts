@@ -1,7 +1,24 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     id("com.google.dagger.hilt.android")
 }
+
+// Local configuration (never committed): read from local.properties, then from environment variables.
+// See local.properties.example at the repository root.
+val localProperties = Properties().apply {
+    val file = rootProject.file("local.properties")
+    if (file.exists()) file.inputStream().use { load(it) }
+}
+
+fun config(name: String, default: String = ""): String =
+    localProperties.getProperty(name)?.takeIf { it.isNotBlank() }
+        ?: System.getenv(name)?.takeIf { it.isNotBlank() }
+        ?: default
+
+// Base URL of the SafeSpotAPI backend. Default: the API running locally, seen from the Android emulator.
+val apiBaseUrl = config("SAFESPOT_API_URL", "http://10.0.2.2:5266/").let { if (it.endsWith("/")) it else "$it/" }
 
 android {
     namespace = "ch.y.bitite.safespot"
@@ -11,13 +28,14 @@ android {
         applicationId = "ch.y.bitite.safespot"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        buildConfigField("String", "BASE_URL", "\")
-        buildConfigField("String", "BASE_URL_IMAGES", "")
-        android.buildFeatures.buildConfig = true
+        buildConfigField("String", "BASE_URL", "\"$apiBaseUrl\"")
+        buildConfigField("String", "BASE_URL_IMAGES", "\"${apiBaseUrl}uploads/\"")
+        // Google Maps key injected into AndroidManifest.xml (${MAPS_API_KEY}), never hard-coded.
+        manifestPlaceholders["MAPS_API_KEY"] = config("MAPS_API_KEY")
     }
 
     buildTypes {
@@ -30,16 +48,20 @@ android {
         }
     }
     compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_1_8
-        targetCompatibility = JavaVersion.VERSION_1_8
+        sourceCompatibility = JavaVersion.VERSION_11
+        targetCompatibility = JavaVersion.VERSION_11
     }
     buildFeatures {
         viewBinding = true
+        buildConfig = true
     }
-    // Add the packagingOptions block here
+    testOptions {
+        // Lets plain JVM unit tests call android.util.Log without crashing.
+        unitTests.isReturnDefaultValues = true
+    }
     packaging {
         resources {
-            exclude("META-INF/gradle/incremental.annotation.processors")
+            excludes += "META-INF/gradle/incremental.annotation.processors"
         }
     }
 }
@@ -60,20 +82,18 @@ dependencies {
     implementation(libs.glide)
     implementation(libs.logging.interceptor)
     implementation(libs.hilt.android)
-    implementation(libs.datastore)
-    implementation(libs.datastore.preferences.rxjava3)
-    annotationProcessor(libs.hilt.compiler) // Utiliser annotationProcessor au lieu de kapt
+    annotationProcessor(libs.hilt.compiler) // annotationProcessor (Java project, no kapt)
     implementation(libs.rxjava)
     implementation(libs.rxandroid)
-    testImplementation(libs.junit)
-    androidTestImplementation(libs.ext.junit)
-    androidTestImplementation(libs.espresso.core)
     implementation(libs.annotation)
     // To use the Java-compatible @androidx.annotation.OptIn API annotation
     implementation(libs.annotation.experimental)
 
-    // Room dependencies
-    implementation("androidx.room:room-runtime:2.6.1") // Use the latest version
-    annotationProcessor("androidx.room:room-compiler:2.6.1") // Utiliser annotationProcessor au lieu de kapt
+    // Room (local cache of validated reports)
+    implementation(libs.room.runtime)
+    annotationProcessor(libs.room.compiler)
 
+    testImplementation(libs.junit)
+    androidTestImplementation(libs.ext.junit)
+    androidTestImplementation(libs.espresso.core)
 }

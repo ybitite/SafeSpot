@@ -112,8 +112,10 @@ public class HomeFragment extends Fragment implements OnMapReadyCallback, Locati
 
         // Observe error messages from homeViewModel
         homeViewModel.getErrorMessage().observe(getViewLifecycleOwner(), errorMessage -> {
-            if (errorMessage != null && homeViewModel.isDataInserted()) {
+            // Before: gated by a DataStore flag that was never written, so errors were never shown.
+            if (errorMessage != null) {
                 Toast.makeText(getContext(), errorMessage, Toast.LENGTH_SHORT).show();
+                homeViewModel.clearErrorMessage();
             }
         });
 
@@ -127,6 +129,8 @@ public class HomeFragment extends Fragment implements OnMapReadyCallback, Locati
         addReportViewModel.getErrorMessage().observe(getViewLifecycleOwner(), errorMessage -> {
             if (errorMessage != null) {
                 Toast.makeText(getContext(), errorMessage, Toast.LENGTH_SHORT).show();
+                // Consume the message, otherwise it is shown again every time the map screen is reopened.
+                addReportViewModel.clearMessage();
             }
         });
     }
@@ -264,10 +268,20 @@ public class HomeFragment extends Fragment implements OnMapReadyCallback, Locati
      * Called when the fragment is resumed.
      */
     @Override
+    public void onStart() {
+        super.onStart();
+        if (mapView != null) {
+            mapView.onStart();
+        }
+    }
+
+    @Override
     public void onResume() {
         super.onResume();
         Log.d("HomeFragment", "onResume");
-        mapView.onResume();
+        if (mapView != null) {
+            mapView.onResume();
+        }
     }
 
     /**
@@ -277,7 +291,25 @@ public class HomeFragment extends Fragment implements OnMapReadyCallback, Locati
     public void onPause() {
         Log.d("HomeFragment", "onPause");
         super.onPause();
-        mapView.onPause();
+        if (mapView != null) {
+            mapView.onPause();
+        }
+    }
+
+    @Override
+    public void onStop() {
+        super.onStop();
+        if (mapView != null) {
+            mapView.onStop();
+        }
+    }
+
+    @Override
+    public void onSaveInstanceState(@NonNull Bundle outState) {
+        super.onSaveInstanceState(outState);
+        if (mapView != null) {
+            mapView.onSaveInstanceState(outState);
+        }
     }
 
     /**
@@ -287,7 +319,6 @@ public class HomeFragment extends Fragment implements OnMapReadyCallback, Locati
     public void onDestroy() {
         Log.d("HomeFragment", "onDestroy");
         super.onDestroy();
-        // mapView.onDestroy(); // Commented out as it might cause issues
     }
 
     /**
@@ -297,7 +328,9 @@ public class HomeFragment extends Fragment implements OnMapReadyCallback, Locati
     public void onLowMemory() {
         Log.d("HomeFragment", "onLowMemory");
         super.onLowMemory();
-        mapView.onLowMemory();
+        if (mapView != null) {
+            mapView.onLowMemory();
+        }
     }
 
     /**
@@ -306,6 +339,14 @@ public class HomeFragment extends Fragment implements OnMapReadyCallback, Locati
     @Override
     public void onDestroyView() {
         Log.d("HomeFragment", "onDestroyView");
+        // Stop GPS updates (they kept running after leaving the map) and release the MapView,
+        // which belongs to the view and must be destroyed with it.
+        locationHelper.stopLocationUpdates();
+        if (mapView != null) {
+            mapView.onDestroy();
+            mapView = null;
+        }
+        isMapReady = false;
         super.onDestroyView();
         binding = null;
     }
@@ -325,8 +366,6 @@ public class HomeFragment extends Fragment implements OnMapReadyCallback, Locati
      */
     @Override
     public void onRefreshClicked() {
-        if (homeViewModel.getValidatedReports().getValue() != null) {
-            homeViewModel.fetchValidatedReports();
-        }
+        homeViewModel.fetchValidatedReports();
     }
 }

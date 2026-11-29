@@ -55,13 +55,12 @@ public class RepositoryModule {
      *
      * @param reportDao       The ReportDao instance.
      * @param executorService The ExecutorService instance.
-     * @param context         The application context.
      * @return A ReportLocalDataSource instance.
      */
     @Provides
     @Singleton
-    public ReportLocalDataSource provideReportLocalDataSource(ReportDao reportDao, ExecutorService executorService, Context context) {
-        return new ReportLocalDataSource(reportDao, executorService, context);
+    public ReportLocalDataSource provideReportLocalDataSource(ReportDao reportDao, ExecutorService executorService) {
+        return new ReportLocalDataSource(reportDao, executorService);
     }
 
     /**
