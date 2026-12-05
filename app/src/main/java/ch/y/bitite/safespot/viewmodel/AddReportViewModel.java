@@ -66,6 +66,13 @@ public class AddReportViewModel extends ViewModel {
     }
 
     /**
+     * Clears the result message once it has been displayed.
+     */
+    public void clearMessage() {
+        errorMessage.setValue(null);
+    }
+
+    /**
      * Gets the description LiveData.
      *
      * @return The description LiveData.

@@ -1,0 +1,10 @@
+# Copy this file to local.properties (ignored by git) and fill in your own values.
+# Android Studio writes sdk.dir automatically.
+sdk.dir=/path/to/Android/Sdk
+
+# Google Maps key (Maps SDK for Android). Restrict it to package ch.y.bitite.safespot.
+MAPS_API_KEY=
+
+# Base URL of SafeSpotAPI, with a trailing slash.
+# Default when empty: http://10.0.2.2:5266/ (API running on the host machine, seen from the emulator).
+SAFESPOT_API_URL=

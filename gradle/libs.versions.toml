@@ -12,8 +12,7 @@ lifecycleLivedataKtx = "2.8.7"
 lifecycleViewmodelKtx = "2.8.7"
 navigationFragment = "2.8.6"
 navigationUi = "2.8.6"
-roomCommon = "2.6.1"
-roomRuntime = "2.6.1"
+room = "2.6.1"
 retrofit = "2.11.0"
 converterGson = "2.11.0"
 playServicesLocation = "21.3.0"
@@ -21,13 +20,14 @@ playServicesMaps = "19.0.0"
 androidMapsUtils = "3.10.0"
 glide = "5.0.0-rc01"
 compiler = "5.0.0-rc01"
-loggingInterceptor = "5.0.0-alpha.14"
+loggingInterceptor = "4.12.0"
 hiltAndroid = "2.55"
 hiltCompiler = "2.55"
 rxjava = "3.1.10"
 rxandroid = "3.0.2"
-datastore = "1.1.2"
-datastorePreferencesRxjava3 = "1.1.2"
+mockito = "5.14.2"
+coreTesting = "2.2.0"
+mockwebserver = "4.12.0"
 
 [libraries]
 annotation = { module = "androidx.annotation:annotation", version.ref = "annotation" }
@@ -42,8 +42,9 @@ lifecycle-livedata-ktx = { group = "androidx.lifecycle", name = "lifecycle-lived
 lifecycle-viewmodel-ktx = { group = "androidx.lifecycle", name = "lifecycle-viewmodel-ktx", version.ref = "lifecycleViewmodelKtx" }
 navigation-fragment = { group = "androidx.navigation", name = "navigation-fragment", version.ref = "navigationFragment" }
 navigation-ui = { group = "androidx.navigation", name = "navigation-ui", version.ref = "navigationUi" }
-room-common = { group = "androidx.room", name = "room-common", version.ref = "roomCommon" }
-room-runtime = { group = "androidx.room", name = "room-runtime", version.ref = "roomRuntime" }
+room-common = { group = "androidx.room", name = "room-common", version.ref = "room" }
+room-runtime = { group = "androidx.room", name = "room-runtime", version.ref = "room" }
+room-compiler = { group = "androidx.room", name = "room-compiler", version.ref = "room" }
 retrofit = { group = "com.squareup.retrofit2", name = "retrofit", version.ref = "retrofit" }
 converter-gson = { group = "com.squareup.retrofit2", name = "converter-gson", version.ref = "converterGson" }
 play-services-location = { group = "com.google.android.gms", name = "play-services-location", version.ref = "playServicesLocation" }
@@ -56,8 +57,9 @@ hilt-android = { group = "com.google.dagger", name = "hilt-android", version.ref
 hilt-compiler = { group = "com.google.dagger", name = "hilt-compiler", version.ref = "hiltCompiler" }
 rxjava = { group = "io.reactivex.rxjava3", name = "rxjava", version.ref = "rxjava" }
 rxandroid = { group = "io.reactivex.rxjava3", name = "rxandroid", version.ref = "rxandroid" }
-datastore = { group = "androidx.datastore", name = "datastore", version.ref = "datastore" }
-datastore-preferences-rxjava3 = { group = "androidx.datastore", name = "datastore-preferences-rxjava3", version.ref = "datastorePreferencesRxjava3" }
+mockito-core = { group = "org.mockito", name = "mockito-core", version.ref = "mockito" }
+core-testing = { group = "androidx.arch.core", name = "core-testing", version.ref = "coreTesting" }
+mockwebserver = { group = "com.squareup.okhttp3", name = "mockwebserver", version.ref = "mockwebserver" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

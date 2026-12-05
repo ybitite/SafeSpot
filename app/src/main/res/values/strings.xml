@@ -68,4 +68,24 @@
     <string name="search_hint" translatable="false">Rechercher...</string>
     <string name="full_screen_image" translatable="false">full screen image</string>
 
+    <string name="error_reading_image" translatable="false">The selected image could not be read</string>
+    <string name="msg_record_voice_memo" translatable="false">Please record a voice memo</string>
+    <string name="msg_fill_description" translatable="false">Please fill the description field</string>
+    <string name="msg_fill_address" translatable="false">Please fill all address fields</string>
+    <string name="msg_invalid_address" translatable="false">Invalid address</string>
+    <string name="error_network">No connection to the SafeSpot server.</string>
+    <string name="error_too_many_reports">Too many reports sent from this network. Please try again later.</string>
+    <string name="error_report_refused">Report refused:</string>
+    <string name="play_voice_memo">Play voice memo</string>
+    <string name="stop_voice_memo">Stop</string>
+    <string name="error_playing_audio">The voice memo cannot be played.</string>
+    <string name="voice_memo_only">Voice memo</string>
+    <string name="dashboard_empty">No validated report yet.</string>
+    <string name="dashboard_no_match">No report matches your search.</string>
+    <string name="refresh_button_content_description">Refresh the reports</string>
+    <string name="map_key_missing">Map unavailable: this build has no Google Maps key (see README).</string>
+    <string name="add_photo">Add a photo</string>
+    <string name="take_photo">Take a photo</string>
+    <string name="choose_from_gallery">Choose from the gallery</string>
+    <string name="permission_denied_camera">Camera permission denied</string>
 </resources>

@@ -21,4 +21,19 @@
     <string name="error_adding_report_after_multiple_retries">"Erreur lors de l'ajout du rapport après plusieurs tentatives : "</string>
     <string name="error_fetching_validated_reports">"Erreur lors de la récupération des rapports validés : "</string>
     <string name="report_added_successfully">Rapport ajouté avec succès !</string>
+    <string name="error_network">Pas de connexion au serveur SafeSpot.</string>
+    <string name="error_too_many_reports">Trop de signalements envoyés depuis ce réseau. Réessayez plus tard.</string>
+    <string name="error_report_refused">Signalement refusé :</string>
+    <string name="play_voice_memo">Écouter le mémo vocal</string>
+    <string name="stop_voice_memo">Arrêter</string>
+    <string name="error_playing_audio">Impossible de lire le mémo vocal.</string>
+    <string name="voice_memo_only">Mémo vocal</string>
+    <string name="dashboard_empty">Aucun signalement validé pour le moment.</string>
+    <string name="dashboard_no_match">Aucun signalement ne correspond à la recherche.</string>
+    <string name="refresh_button_content_description">Actualiser les signalements</string>
+    <string name="map_key_missing">Carte indisponible : cette version n\'a pas de clé Google Maps (voir le README).</string>
+    <string name="add_photo">Ajouter une photo</string>
+    <string name="take_photo">Prendre une photo</string>
+    <string name="choose_from_gallery">Choisir dans la galerie</string>
+    <string name="permission_denied_camera">Accès à la caméra refusé</string>
 </resources>

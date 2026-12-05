@@ -72,7 +72,7 @@ public class Report {
     public Report(double longitude, double latitude, Date dateTime, String description, String image, String audio) {
         this.longitude = longitude;
         this.latitude = latitude;
-        SimpleDateFormat dateFormat = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.getDefault());
+        SimpleDateFormat dateFormat = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.ROOT); // ROOT: Latin digits even in Arabic/Persian locales (the API must be able to parse it)
         dateFormat.setTimeZone(TimeZone.getTimeZone("UTC")); // Explicitly set UTC
         this.dateTimeUtc = dateFormat.format(dateTime);
         this.description = description;

@@ -1,35 +1,25 @@
 package ch.y.bitite.safespot.repository;
 
-import android.content.Context;
-import android.util.Log;
-
-import androidx.datastore.preferences.core.PreferencesKeys;
 import androidx.lifecycle.LiveData;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.ExecutorService;
 
 import javax.inject.Inject;
 
 import ch.y.bitite.safespot.model.ReportValidated;
 import ch.y.bitite.safespot.model.room.ReportDao;
-import androidx.datastore.preferences.core.MutablePreferences;
-import androidx.datastore.preferences.core.Preferences;
-import androidx.datastore.preferences.rxjava3.RxPreferenceDataStoreBuilder;
-import androidx.datastore.rxjava3.RxDataStore;
-import io.reactivex.rxjava3.core.Completable;
-import io.reactivex.rxjava3.core.Single;
 
 /**
- * Data source for managing Report data in the local database.
+ * Data source for managing Report data in the local database (offline cache of validated reports).
  */
 public class ReportLocalDataSource {
 
     private final ReportDao reportDao;
     private final ExecutorService executorService;
-    private final RxDataStore<Preferences> dataStore;
-    private static final Preferences.Key<Boolean> DATA_INSERTED_KEY = PreferencesKeys.booleanKey("data_inserted"); // Correct line
 
     /**
      * Constructor for ReportLocalDataSource.
@@ -38,10 +28,9 @@ public class ReportLocalDataSource {
      * @param executorService The ExecutorService for background tasks.
      */
     @Inject
-    public ReportLocalDataSource(ReportDao reportDao, ExecutorService executorService, Context context) {
+    public ReportLocalDataSource(ReportDao reportDao, ExecutorService executorService) {
         this.reportDao = reportDao;
         this.executorService = executorService;
-        this.dataStore = new RxPreferenceDataStoreBuilder(context, "my_app_prefs").build();
     }
 
     /**
@@ -54,49 +43,32 @@ public class ReportLocalDataSource {
     }
 
     /**
-     * Inserts a list of validated reports into the local database.
+     * Synchronises the local cache with the list returned by the server:
+     * new reports are inserted, changed ones updated, and reports no longer on the server deleted.
      *
-     * @param reports The list of ReportValidated objects to insert.
+     * @param reports The list of ReportValidated objects returned by the API.
      */
     public void insertValidatedReports(List<ReportValidated> reports) {
         executorService.execute(() -> {
             List<ReportValidated> existingReports = reportDao.getListReports();
+            Map<Integer, ReportValidated> existingById = new HashMap<>();
+            for (ReportValidated existing : existingReports) {
+                existingById.put(existing.getId(), existing);
+            }
+
             List<ReportValidated> reportsToInsert = new ArrayList<>();
             List<ReportValidated> reportsToUpdate = new ArrayList<>();
-            List<ReportValidated> reportsToDelete = new ArrayList<>();
-
-            // Find reports to insert or update
             for (ReportValidated report : reports) {
-                boolean found = false;
-                for (ReportValidated existingReport : existingReports) {
-                    if (report.getId() == existingReport.getId()) {
-                        found = true;
-                        if (!report.equals(existingReport)) {
-                            reportsToUpdate.add(report);
-                        }
-                        break;
-                    }
-                }
-                if (!found) {
+                ReportValidated existing = existingById.remove(report.getId());
+                if (existing == null) {
                     reportsToInsert.add(report);
+                } else if (!report.equals(existing)) {
+                    reportsToUpdate.add(report);
                 }
             }
+            // What is left in the map no longer exists on the server.
+            List<ReportValidated> reportsToDelete = new ArrayList<>(existingById.values());
 
-            // Find reports to delete
-            for (ReportValidated existingReport : existingReports) {
-                boolean found = false;
-                for (ReportValidated report : reports) {
-                    if (report.getId() == existingReport.getId()) {
-                        found = true;
-                        break;
-                    }
-                }
-                if (!found) {
-                    reportsToDelete.add(existingReport);
-                }
-            }
-
-            // Perform database operations
             if (!reportsToInsert.isEmpty()) {
                 reportDao.insertValidatedReports(reportsToInsert);
             }
@@ -107,33 +79,5 @@ public class ReportLocalDataSource {
                 reportDao.deleteValidatedReports(reportsToDelete);
             }
         });
-        // Set data_inserted to false after insertion (outside of the executor)
-        setDataInserted();
-    }
-
-    /**
-     * Sets the data_inserted flag in DataStore.
-     */
-    private void setDataInserted() {
-        Completable completable = dataStore.updateDataAsync(prefsIn -> {
-            MutablePreferences mutablePreferences = prefsIn.toMutablePreferences();
-            mutablePreferences.set(DATA_INSERTED_KEY, false);
-            return Single.just(mutablePreferences);
-        }).ignoreElement();
-
-    }
-
-    /**
-     * Gets the data_inserted flag from DataStore.
-     *
-     * @return The data_inserted flag.
-     */
-    public boolean isDataInserted() {
-        try {
-            return dataStore.data().map(prefs -> prefs.get(DATA_INSERTED_KEY) != null ? prefs.get(DATA_INSERTED_KEY) : false).blockingFirst();
-        } catch (Exception e) {
-            Log.e("ReportLocalDataSource", "isDataInserted: Error", e);
-            return false;
-        }
     }
 }

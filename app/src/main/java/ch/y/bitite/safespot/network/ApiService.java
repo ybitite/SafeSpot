@@ -10,18 +10,21 @@ import retrofit2.http.GET;
 import retrofit2.http.Multipart;
 import retrofit2.http.POST;
 import retrofit2.http.Part;
+import retrofit2.http.Query;
 
 /**
  * Interface defining the API service for network requests.
  */
 public interface ApiService {
     /**
-     * Retrieves a list of validated reports.
+     * Retrieves one page of validated reports (newest first). The total is in the X-Total-Count header.
      *
+     * @param page     Page number, starting at 1.
+     * @param pageSize Number of reports per page (500 maximum).
      * @return A Call object containing a list of ReportValidated.
      */
     @GET("api/reports")
-    Call<List<ReportValidated>> getValidatedReports();
+    Call<List<ReportValidated>> getValidatedReports(@Query("page") int page, @Query("pageSize") int pageSize);
 
     /**
      * Adds a new report.

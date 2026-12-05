@@ -21,4 +21,19 @@
     <string name="error_adding_report_after_multiple_retries">" :: خطا در افزودن گزارش پس از تلاش‌های مکرر"</string>
     <string name="error_fetching_validated_reports">" : خطا در دریافت گزارش‌های تایید شده"</string>
     <string name="report_added_successfully">" ! گزارش با موفقیت اضافه شد"</string>
+    <string name="error_network">اتصال با سرور SafeSpot برقرار نیست.</string>
+    <string name="error_too_many_reports">گزارش‌های زیادی از این شبکه ارسال شده است. بعداً دوباره تلاش کنید.</string>
+    <string name="error_report_refused">گزارش رد شد:</string>
+    <string name="play_voice_memo">پخش پیام صوتی</string>
+    <string name="stop_voice_memo">توقف</string>
+    <string name="error_playing_audio">پخش پیام صوتی ممکن نیست.</string>
+    <string name="voice_memo_only">پیام صوتی</string>
+    <string name="dashboard_empty">هنوز گزارش تأییدشده‌ای وجود ندارد.</string>
+    <string name="dashboard_no_match">هیچ گزارشی با جستجو مطابقت ندارد.</string>
+    <string name="refresh_button_content_description">به‌روزرسانی گزارش‌ها</string>
+    <string name="map_key_missing">نقشه در دسترس نیست: این نسخه کلید Google Maps ندارد (README را ببینید).</string>
+    <string name="add_photo">افزودن عکس</string>
+    <string name="take_photo">گرفتن عکس</string>
+    <string name="choose_from_gallery">انتخاب از گالری</string>
+    <string name="permission_denied_camera">اجازه دوربین رد شد</string>
 </resources>

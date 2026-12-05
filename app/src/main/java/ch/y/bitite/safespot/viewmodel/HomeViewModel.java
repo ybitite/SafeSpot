@@ -4,6 +4,7 @@ import android.util.Log;
 
 import androidx.lifecycle.LiveData;
 import androidx.lifecycle.MutableLiveData;
+import androidx.lifecycle.Observer;
 import androidx.lifecycle.ViewModel;
 
 import com.google.android.gms.maps.model.LatLng;
@@ -37,6 +38,13 @@ public class HomeViewModel extends ViewModel {
     private final MutableLiveData<LatLng> currentLocation = new MutableLiveData<>();
     private static final long REFRESH_INTERVAL = TimeUnit.HOURS.toMillis(2); // 2 hours
     private final CompositeDisposable disposables = new CompositeDisposable();
+    private final LiveData<List<ReportValidated>> cachedReports;
+    // Kept so it can be removed in onCleared() (observeForever would otherwise leak the ViewModel).
+    private final Observer<List<ReportValidated>> cacheObserver = reports -> {
+        if (reports != null) {
+            validatedReports.setValue(reports);
+        }
+    };
 
     /**
      * Constructor for HomeViewModel.
@@ -47,11 +55,8 @@ public class HomeViewModel extends ViewModel {
     public HomeViewModel(ReportRepository repository) {
         this.repository = repository;
 
-        repository.getAllValidatedReports().observeForever(reports -> {
-            if (reports != null) {
-                validatedReports.setValue(reports);
-            }
-        });
+        cachedReports = repository.getAllValidatedReports();
+        cachedReports.observeForever(cacheObserver);
 
         fetchValidatedReports();
 
@@ -125,6 +130,14 @@ public class HomeViewModel extends ViewModel {
     }
 
     /**
+     * Clears the error message once it has been shown, so it is not shown again
+     * when the fragment is recreated (LiveData replays its last value).
+     */
+    public void clearErrorMessage() {
+        errorMessage.setValue(null);
+    }
+
+    /**
      * Gets the current location LiveData.
      *
      * @return The current location LiveData.
@@ -143,21 +156,13 @@ public class HomeViewModel extends ViewModel {
     }
 
     /**
-     * Checks if data has been inserted.
-     *
-     * @return True if data has been inserted, false otherwise.
-     */
-    public boolean isDataInserted() {
-        return repository.isDataInserted();
-    }
-
-    /**
      * Called when the ViewModel is no longer used and will be destroyed.
      */
     @Override
     protected void onCleared() {
         super.onCleared();
         Log.d(TAG, "onCleared: ViewModel is being cleared"); // Important log: Indicates that the ViewModel is being cleared.
+        cachedReports.removeObserver(cacheObserver);
         disposables.clear();
     }
 }

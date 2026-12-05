@@ -21,4 +21,19 @@
     <string name="error_adding_report_after_multiple_retries">"Error al añadir el informe después de varios intentos : "</string>
     <string name="error_fetching_validated_reports">"Error al obtener los informes validados : "</string>
     <string name="report_added_successfully">Informe añadido con éxito !</string>
+    <string name="error_network">Sin conexión con el servidor de SafeSpot.</string>
+    <string name="error_too_many_reports">Demasiados avisos enviados desde esta red. Inténtelo más tarde.</string>
+    <string name="error_report_refused">Aviso rechazado:</string>
+    <string name="play_voice_memo">Escuchar la nota de voz</string>
+    <string name="stop_voice_memo">Detener</string>
+    <string name="error_playing_audio">No se puede reproducir la nota de voz.</string>
+    <string name="voice_memo_only">Nota de voz</string>
+    <string name="dashboard_empty">Todavía no hay avisos validados.</string>
+    <string name="dashboard_no_match">Ningún aviso coincide con la búsqueda.</string>
+    <string name="refresh_button_content_description">Actualizar los avisos</string>
+    <string name="map_key_missing">Mapa no disponible: esta versión no tiene clave de Google Maps (ver el README).</string>
+    <string name="add_photo">Añadir una foto</string>
+    <string name="take_photo">Hacer una foto</string>
+    <string name="choose_from_gallery">Elegir de la galería</string>
+    <string name="permission_denied_camera">Permiso de cámara denegado</string>
 </resources>

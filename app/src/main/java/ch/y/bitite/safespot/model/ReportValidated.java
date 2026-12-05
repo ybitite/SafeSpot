@@ -12,7 +12,6 @@ import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
-import java.util.Locale;
 import java.util.Objects;
 
 /**
@@ -51,9 +50,9 @@ public class ReportValidated {
      */
     private String image;
     /**
-     * The URL or path to a video associated with the report.
+     * The file name of the voice memo (audio) associated with the report, as returned by the API ("audio").
      */
-    private final String video;
+    private final String audio;
     /**
      * A comment associated with the report.
      */
@@ -66,9 +65,9 @@ public class ReportValidated {
     private final String dateTimeValidationString;
 
     @Ignore
-    private ZonedDateTime dateTime;
+    private transient ZonedDateTime dateTime; // derived, never (de)serialized by Gson
     @Ignore
-    private ZonedDateTime dateTimeValidation;
+    private transient ZonedDateTime dateTimeValidation; // derived, never (de)serialized by Gson
 
     /**
      * Constructs a new ReportValidated object.
@@ -78,17 +77,17 @@ public class ReportValidated {
      * @param dateTimeString         The date and time when the report was created, as a string.
      * @param description            A description of the report.
      * @param image                  The URL or path to an image associated with the report.
-     * @param video                  The URL or path to a video associated with the report.
+     * @param audio                  The file name of the voice memo (audio) associated with the report, as returned by the API ("audio").
      * @param comment                A comment associated with the report.
      * @param dateTimeValidationString The date and time when the report was validated, as a string.
      */
-    public ReportValidated(double longitude, double latitude, String dateTimeString, String description, String image, String video, String comment, String dateTimeValidationString) {
+    public ReportValidated(double longitude, double latitude, String dateTimeString, String description, String image, String audio, String comment, String dateTimeValidationString) {
         this.longitude = longitude;
         this.latitude = latitude;
         this.dateTimeString = dateTimeString;
         this.description = description;
         this.image = image;
-        this.video = video;
+        this.audio = audio;
         this.comment = comment;
         this.dateTimeValidationString = dateTimeValidationString;
         parseDateTime(dateTimeString, true);
@@ -114,7 +113,7 @@ public class ReportValidated {
         }
         try {
             // **FORMAT CORRECT :**
-            DateTimeFormatter formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss").withLocale(Locale.getDefault()).withZone(ZoneId.of("UTC"));
+            DateTimeFormatter formatter = DateTimeFormatter.ISO_LOCAL_DATE_TIME.withZone(ZoneId.of("UTC")); // also accepts fractional seconds sent by the API
             if (isDateTime) {
                 dateTime = ZonedDateTime.parse(dateTimeString, formatter);
                 Log.d("ReportValidated", "Date parsed successfully: " + dateTimeString);
@@ -225,12 +224,12 @@ public class ReportValidated {
     }
 
     /**
-     * Gets the URL or path to the video associated with the report.
+     * Gets the file name of the voice memo associated with the report.
      *
-     * @return The video URL or path.
+     * @return The audio file name, or null.
      */
-    public String getVideo() {
-        return video;
+    public String getAudio() {
+        return audio;
     }
 
     /**
@@ -266,6 +265,10 @@ public class ReportValidated {
      * @return The date and time as a ZonedDateTime.
      */
     public ZonedDateTime getDate() {
+        // Gson builds objects without calling the constructor: parse on first use in that case.
+        if (dateTime == null && dateTimeString != null) {
+            parseDateTime(dateTimeString, true);
+        }
         return dateTime;
     }
 
@@ -280,7 +283,7 @@ public class ReportValidated {
         if (this == o) return true;
         if (o == null || getClass() != o.getClass()) return false;
         ReportValidated that = (ReportValidated) o;
-        return id == that.id && Double.compare(that.longitude, longitude) == 0 && Double.compare(that.latitude, latitude) == 0 && Objects.equals(description, that.description) && Objects.equals(dateTimeString, that.dateTimeString) && Objects.equals(image, that.image) && Objects.equals(video, that.video);
+        return id == that.id && Double.compare(that.longitude, longitude) == 0 && Double.compare(that.latitude, latitude) == 0 && Objects.equals(description, that.description) && Objects.equals(dateTimeString, that.dateTimeString) && Objects.equals(image, that.image) && Objects.equals(audio, that.audio);
     }
 
     /**
@@ -290,6 +293,6 @@ public class ReportValidated {
      */
     @Override
     public int hashCode() {
-        return Objects.hash(id, longitude, latitude, description, dateTimeString, image, video);
+        return Objects.hash(id, longitude, latitude, description, dateTimeString, image, audio);
     }
 }

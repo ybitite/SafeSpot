@@ -16,6 +16,7 @@ import javax.inject.Inject;
 import ch.y.bitite.safespot.databinding.InfoWindowLayoutBinding;
 import ch.y.bitite.safespot.databinding.ItemReportBinding;
 import ch.y.bitite.safespot.model.ReportValidated;
+import ch.y.bitite.safespot.utils.AudioPlayer;
 import ch.y.bitite.safespot.utils.ImageLoader;
 import dagger.hilt.android.scopes.FragmentScoped;
 
@@ -27,6 +28,8 @@ public class ReportAdapter extends RecyclerView.Adapter<ReportViewHolder> {
 
     private List<ReportValidated> reports;
     private final ImageLoader imageLoader;
+    // One voice memo at a time for the whole list.
+    private final AudioPlayer audioPlayer = new AudioPlayer();
     private static final int VIEW_TYPE_SIMPLE = 0;
     private static final int VIEW_TYPE_DETAIL = 1;
     private int expandedPosition = RecyclerView.NO_POSITION;
@@ -88,7 +91,7 @@ public class ReportAdapter extends RecyclerView.Adapter<ReportViewHolder> {
     public void onBindViewHolder(@NonNull ReportViewHolder holder, int position) {
         ReportValidated currentReport = reports.get(position);
         if (holder.getItemViewType() == VIEW_TYPE_DETAIL) {
-            holder.bindDetail(currentReport);
+            holder.bindDetail(currentReport, audioPlayer);
         } else {
             holder.bindSimple(currentReport);
         }
@@ -104,7 +107,6 @@ public class ReportAdapter extends RecyclerView.Adapter<ReportViewHolder> {
                 notifyItemChanged(adapterPosition);
             }
         });
-        holder.setImageViewClickListener(currentReport.getImage());
     }
 
     /**
@@ -112,6 +114,11 @@ public class ReportAdapter extends RecyclerView.Adapter<ReportViewHolder> {
      *
      * @return The total number of items in this adapter.
      */
+    /** Stops the voice memo being played (call it when the list leaves the screen). */
+    public void stopAudio() {
+        audioPlayer.stop();
+    }
+
     @Override
     public int getItemCount() {
         return reports == null ? 0 : reports.size();

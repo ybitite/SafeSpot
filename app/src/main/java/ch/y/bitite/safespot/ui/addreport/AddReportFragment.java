@@ -5,13 +5,17 @@ import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.app.DatePickerDialog;
 import android.app.TimePickerDialog;
+import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.location.Address;
 import android.location.Geocoder;
 import android.media.MediaRecorder;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.Environment;
 import android.provider.MediaStore;
 import android.util.Log;
@@ -31,13 +35,14 @@ import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
-import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
+import androidx.core.content.FileProvider;
 import androidx.fragment.app.Fragment;
 import androidx.lifecycle.ViewModelProvider;
 import androidx.navigation.fragment.NavHostFragment;
 
 import com.google.android.gms.maps.model.LatLng;
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
 import java.io.File;
 import java.io.IOException;
@@ -46,6 +51,8 @@ import java.util.Calendar;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 import ch.y.bitite.safespot.R;
 import ch.y.bitite.safespot.databinding.FragmentAddReportBinding;
@@ -62,7 +69,6 @@ import dagger.hilt.android.AndroidEntryPoint;
 public class AddReportFragment extends Fragment implements LocationHelper.LocationCallback, AddReportButtonHelper.AddReportButtonCallback {
 
     private EditText editTextDescription;
-    private static final int REQUEST_RECORD_AUDIO_PERMISSION = 200;
     private TextView textViewCurrentAddress;
     private EditText editTextStreet;
     private EditText editTextNumber;
@@ -79,7 +85,6 @@ public class AddReportFragment extends Fragment implements LocationHelper.Locati
 
     private ImageView imageView;
     private Uri selectedImageUri = null;
-    private static final int REQUEST_IMAGE_PICK = 100;
     private FragmentAddReportBinding binding;
     private AddReportViewModel addReportViewModel;
     private boolean isCurrentLocationSelected = true;
@@ -98,6 +103,10 @@ public class AddReportFragment extends Fragment implements LocationHelper.Locati
     // New variables for date and time
     private TextView textViewDateTime;
     private Calendar selectedDateTime = Calendar.getInstance();
+    // Background thread for Geocoder calls, and main-thread handler to publish their results.
+    private final ExecutorService geocodingExecutor = Executors.newSingleThreadExecutor();
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private Context appContext;
 
     /**
      * Called to have the fragment instantiate its user interface view.
@@ -107,6 +116,7 @@ public class AddReportFragment extends Fragment implements LocationHelper.Locati
     @Override
     public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container, @Nullable Bundle savedInstanceState) {
         binding = FragmentAddReportBinding.inflate(inflater, container, false);
+        appContext = requireContext().getApplicationContext();
         View view = binding.getRoot();
 
         editTextDescription = binding.editTextDescription;
@@ -126,7 +136,7 @@ public class AddReportFragment extends Fragment implements LocationHelper.Locati
         buttonHelper.setupAddReportButtonListeners();
         imageView = binding.imageView;
         ImageView imageAddImage = binding.imageView;
-        imageAddImage.setOnClickListener(v -> checkPermissionAndOpenGallery());
+        imageAddImage.setOnClickListener(v -> choosePhotoSource());
 
         if (savedInstanceState != null) {
             editTextDescription.setText(savedInstanceState.getString(KEY_DESCRIPTION));
@@ -209,7 +219,8 @@ public class AddReportFragment extends Fragment implements LocationHelper.Locati
                 updateCurrentAddressTextView(location);
             }
         } else {
-            addReportViewModel.setLocation(new LatLng(0, 0));
+            // No position: keep it empty so the report cannot be sent from (0, 0) in the Gulf of Guinea.
+            addReportViewModel.setLocation(null);
             // Location is null, handle this case (e.g., display a message)
             Toast.makeText(getContext(), R.string.msg_enable_location_services, Toast.LENGTH_LONG).show();
             Log.w(TAG, "Location is null");
@@ -240,12 +251,98 @@ public class AddReportFragment extends Fragment implements LocationHelper.Locati
      */
 
     private void checkPermissionAndOpenGallery() {
-        if (ContextCompat.checkSelfPermission(requireContext(), Manifest.permission.READ_MEDIA_IMAGES) != PackageManager.PERMISSION_GRANTED) {
-            ActivityCompat.requestPermissions(requireActivity(), new String[]{Manifest.permission.READ_MEDIA_IMAGES}, REQUEST_IMAGE_PICK);
+        if (ContextCompat.checkSelfPermission(requireContext(), imagePermission()) != PackageManager.PERMISSION_GRANTED) {
+            imagePermissionLauncher.launch(imagePermission());
         } else {
             openGallery();
         }
     }
+
+    /**
+     * READ_MEDIA_IMAGES only exists on Android 13+; older versions use READ_EXTERNAL_STORAGE
+     * (requesting READ_MEDIA_IMAGES there was always denied, so no picture could be added).
+     */
+    private static String imagePermission() {
+        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                ? Manifest.permission.READ_MEDIA_IMAGES
+                : Manifest.permission.READ_EXTERNAL_STORAGE;
+    }
+
+    // Permission requests registered on the fragment itself: with ActivityCompat.requestPermissions(activity)
+    // the result went to the activity and this fragment never reacted to it.
+    private final ActivityResultLauncher<String> imagePermissionLauncher =
+            registerForActivityResult(new ActivityResultContracts.RequestPermission(), granted -> {
+                if (granted) {
+                    openGallery();
+                } else {
+                    Toast.makeText(getContext(), R.string.permission_denied_read_media_images, Toast.LENGTH_SHORT).show();
+                }
+            });
+
+    /**
+     * Lets the user take a photo with the camera or pick one from the gallery.
+     */
+    private void choosePhotoSource() {
+        new MaterialAlertDialogBuilder(requireContext())
+                .setTitle(R.string.add_photo)
+                .setItems(new CharSequence[]{getString(R.string.take_photo), getString(R.string.choose_from_gallery)}, (dialog, which) -> {
+                    if (which == 0) {
+                        checkPermissionAndOpenCamera();
+                    } else {
+                        checkPermissionAndOpenGallery();
+                    }
+                })
+                .show();
+    }
+
+    // The app declares CAMERA, so Android requires it to be granted before ACTION_IMAGE_CAPTURE.
+    private void checkPermissionAndOpenCamera() {
+        if (ContextCompat.checkSelfPermission(requireContext(), Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+            openCamera();
+        } else {
+            cameraPermissionLauncher.launch(Manifest.permission.CAMERA);
+        }
+    }
+
+    private final ActivityResultLauncher<String> cameraPermissionLauncher =
+            registerForActivityResult(new ActivityResultContracts.RequestPermission(), granted -> {
+                if (granted) {
+                    openCamera();
+                } else {
+                    Toast.makeText(getContext(), R.string.permission_denied_camera, Toast.LENGTH_SHORT).show();
+                }
+            });
+
+    /** Photo written by the camera app into the cache, shared through the FileProvider. */
+    private Uri pendingCameraUri;
+
+    private void openCamera() {
+        File folder = new File(requireContext().getCacheDir(), "camera");
+        if (!folder.exists() && !folder.mkdirs()) {
+            Toast.makeText(getContext(), R.string.error_reading_image, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        File photo = new File(folder, "photo_" + System.currentTimeMillis() + ".jpg");
+        pendingCameraUri = FileProvider.getUriForFile(requireContext(), requireContext().getPackageName() + ".fileprovider", photo);
+        takePictureLauncher.launch(pendingCameraUri);
+    }
+
+    private final ActivityResultLauncher<Uri> takePictureLauncher =
+            registerForActivityResult(new ActivityResultContracts.TakePicture(), saved -> {
+                if (Boolean.TRUE.equals(saved) && pendingCameraUri != null && binding != null) {
+                    selectedImageUri = pendingCameraUri;
+                    imageView.setImageURI(selectedImageUri);
+                }
+            });
+
+    private final ActivityResultLauncher<String> audioPermissionLauncher =
+            registerForActivityResult(new ActivityResultContracts.RequestPermission(), granted -> {
+                if (granted) {
+                    startRecording();
+                } else {
+                    Toast.makeText(getContext(), R.string.permission_denied_record_audio, Toast.LENGTH_SHORT).show();
+                }
+            });
 
     /**
      * Opens the gallery to select an image.
@@ -262,17 +359,24 @@ public class AddReportFragment extends Fragment implements LocationHelper.Locati
         String description = "";
         if (isVoiceDescriptionSelected) {
             if (audioFilePath == null) {
-                Toast.makeText(getContext(), "Please record a voice memo", Toast.LENGTH_SHORT).show();
+                Toast.makeText(getContext(), R.string.msg_record_voice_memo, Toast.LENGTH_SHORT).show();
                 return;
             }
+            if (isRecording) {
+                stopRecording();
+            }
             addReportViewModel.setAudioFilePath(audioFilePath);
+            // The ViewModel is shared with the activity: clear what a previous text report left behind.
+            addReportViewModel.setDescription("");
         } else {
             description = editTextDescription.getText().toString();
             if (description.isEmpty()) {
-                Toast.makeText(getContext(), "Please fill the description field", Toast.LENGTH_SHORT).show();
+                Toast.makeText(getContext(), R.string.msg_fill_description, Toast.LENGTH_SHORT).show();
                 return;
             }
             addReportViewModel.setDescription(description);
+            // Same reason: do not re-send the voice memo of a previous report.
+            addReportViewModel.setAudioFilePath(null);
         }
 
 //        if (selectedImageUri == null) {
@@ -280,14 +384,13 @@ public class AddReportFragment extends Fragment implements LocationHelper.Locati
 //            return;
 //        }
 
-        LatLng location;
         if (radioCurrentLocation.isChecked()) {
             if (addReportViewModel.getLocation().getValue() == null) {
                 // Location is null, handle this case (e.g., display a message)
                 Toast.makeText(getContext(), R.string.msg_enable_location_services, Toast.LENGTH_LONG).show();
                 return;
             }
-            location = addReportViewModel.getLocation().getValue();
+            submitReport(addReportViewModel.getLocation().getValue());
         } else {
             String street = editTextStreet.getText().toString();
             String number = editTextNumber.getText().toString();
@@ -295,15 +398,28 @@ public class AddReportFragment extends Fragment implements LocationHelper.Locati
             String city = editTextCity.getText().toString();
 
             if (street.isEmpty() || number.isEmpty() || postalCode.isEmpty() || city.isEmpty()) {
-                Toast.makeText(getContext(), "Please fill all address fields", Toast.LENGTH_SHORT).show();
+                Toast.makeText(getContext(), R.string.msg_fill_address, Toast.LENGTH_SHORT).show();
                 return;
             }
-            location = getLocationFromAddress(street, number, postalCode, city);
-            if (location == null) {
-                Toast.makeText(getContext(), "Invalid address", Toast.LENGTH_SHORT).show();
-                return;
-            }
+            // Geocoding is a blocking network call: run it off the main thread (it could freeze the UI).
+            String query = street + " " + number + ", " + postalCode + " " + city;
+            geocodingExecutor.execute(() -> {
+                LatLng geocoded = getLocationFromAddress(query);
+                runOnUi(() -> {
+                    if (geocoded == null) {
+                        Toast.makeText(getContext(), R.string.msg_invalid_address, Toast.LENGTH_SHORT).show();
+                    } else {
+                        submitReport(geocoded);
+                    }
+                });
+            });
         }
+    }
+
+    /**
+     * Sends the report with the given position and goes back to the map.
+     */
+    private void submitReport(LatLng location) {
         Date dateTime = selectedDateTime.getTime();
         addReportViewModel.setDateTime(dateTime);
         addReportViewModel.setImageUri(selectedImageUri);
@@ -352,22 +468,30 @@ public class AddReportFragment extends Fragment implements LocationHelper.Locati
     public void onDestroyView() {
         super.onDestroyView();
         locationHelper.stopLocationUpdates();
+        // Never leave the microphone open when the screen is closed during a recording.
+        releaseRecorder();
         binding = null;
+    }
+
+    @Override
+    public void onDestroy() {
+        super.onDestroy();
+        geocodingExecutor.shutdownNow();
     }
 
     /**
      * Gets the LatLng from the given address.
      */
-    private LatLng getLocationFromAddress(String street, String number, String postalCode, String city) {
-        Geocoder geocoder = new Geocoder(getContext(), Locale.getDefault());
+    private LatLng getLocationFromAddress(String query) {
+        Geocoder geocoder = new Geocoder(appContext, Locale.getDefault());
         List<Address> addresses;
         try {
-            addresses = geocoder.getFromLocationName(street + " " + number + ", " + postalCode + " " + city, 1);
+            addresses = geocoder.getFromLocationName(query, 1);
             if (addresses != null && !addresses.isEmpty()) {
                 Address address = addresses.get(0);
                 return new LatLng(address.getLatitude(), address.getLongitude());
             }
-        } catch (IOException e) {
+        } catch (IOException | IllegalArgumentException e) {
             Log.e(TAG, "Error getting location from address", e);
         }
         return null;
@@ -377,20 +501,38 @@ public class AddReportFragment extends Fragment implements LocationHelper.Locati
      * Updates the current address TextView with the given location.
      */
     private void updateCurrentAddressTextView(LatLng location) {
-        Geocoder geocoder = new Geocoder(getContext(), Locale.getDefault());
-        try {
-            List<Address> addresses = geocoder.getFromLocation(location.latitude, location.longitude, 1);
-            if (addresses != null && !addresses.isEmpty()) {
-                Address address = addresses.get(0);
-                String addressLine = address.getAddressLine(0); // Full address
-                textViewCurrentAddress.setText(addressLine);
-            } else {
-                textViewCurrentAddress.setText(R.string.location_unavailable);
+        // Reverse geocoding off the main thread (it was called on the UI thread at every GPS update).
+        geocodingExecutor.execute(() -> {
+            String addressLine = null;
+            try {
+                Geocoder geocoder = new Geocoder(appContext, Locale.getDefault());
+                List<Address> addresses = geocoder.getFromLocation(location.latitude, location.longitude, 1);
+                if (addresses != null && !addresses.isEmpty()) {
+                    addressLine = addresses.get(0).getAddressLine(0); // Full address
+                }
+            } catch (IOException | IllegalArgumentException e) {
+                Log.e(TAG, "Error getting address from location", e);
             }
-        } catch (IOException e) {
-            Log.e(TAG, "Error getting address from location", e);
-            textViewCurrentAddress.setText(R.string.location_unavailable);
-        }
+            String result = addressLine;
+            runOnUi(() -> {
+                if (result != null) {
+                    textViewCurrentAddress.setText(result);
+                } else {
+                    textViewCurrentAddress.setText(R.string.location_unavailable);
+                }
+            });
+        });
+    }
+
+    /**
+     * Runs an action on the main thread, only if the view still exists (the user may have left the screen).
+     */
+    private void runOnUi(Runnable action) {
+        mainHandler.post(() -> {
+            if (binding != null && isAdded()) {
+                action.run();
+            }
+        });
     }
 
     // New methods for voice memo
@@ -409,7 +551,7 @@ public class AddReportFragment extends Fragment implements LocationHelper.Locati
     private void startRecording() {
         if (ContextCompat.checkSelfPermission(requireContext(), Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             // La permission n'est pas accordée, on la demande
-            ActivityCompat.requestPermissions(requireActivity(), new String[]{Manifest.permission.RECORD_AUDIO}, REQUEST_RECORD_AUDIO_PERMISSION);
+            audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO);
         } else {
             // La permission est déjà accordée, on peut commencer l'enregistrement
             try {
@@ -423,53 +565,45 @@ public class AddReportFragment extends Fragment implements LocationHelper.Locati
                 isRecording = true;
                 buttonRecord.setText(R.string.stop);
                 textViewRecordingStatus.setText(R.string.recording);
-            } catch (IOException e) {
-                e.printStackTrace();
+            } catch (IOException | IllegalStateException e) {
+                Log.e(TAG, "startRecording failed", e);
+                releaseRecorder();
+                audioFilePath = null;
             }
         }
     }
 
     private void stopRecording() {
         if (mediaRecorder != null) {
-            mediaRecorder.stop();
-            mediaRecorder.release();
-            mediaRecorder = null;
-            isRecording = false;
+            try {
+                mediaRecorder.stop();
+            } catch (RuntimeException e) {
+                // stop() throws when called right after start() (no data recorded): discard the file.
+                Log.w(TAG, "stopRecording: recording too short", e);
+                audioFilePath = null;
+            }
+            releaseRecorder();
             buttonRecord.setText(R.string.record);
             textViewRecordingStatus.setText(R.string.not_recording);
         }
     }
 
+    private void releaseRecorder() {
+        if (mediaRecorder != null) {
+            mediaRecorder.release();
+            mediaRecorder = null;
+        }
+        isRecording = false;
+    }
+
     private String getOutputFilePath() {
         String timeStamp = new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault()).format(new Date());
-        String fileName = "audio_" + timeStamp + ".3gp";
+        // MPEG-4 container + AAC: .m4a is the right extension (and the one the API serves).
+        String fileName = "audio_" + timeStamp + ".m4a";
         File storageDir = requireContext().getExternalFilesDir(Environment.DIRECTORY_MUSIC);
         File audioFile = new File(storageDir, fileName);
         audioFilePath = audioFile.getAbsolutePath();
         return audioFilePath;
-    }
-
-    @Override
-    public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions, @NonNull int[] grantResults) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
-        if (requestCode == REQUEST_RECORD_AUDIO_PERMISSION) {
-            if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
-                // La permission a été accordée, on peut commencer l'enregistrement
-                startRecording();
-            } else {
-                // La permission a été refusée, on affiche un message à l'utilisateur
-                Toast.makeText(getContext(), R.string.permission_denied_record_audio, Toast.LENGTH_SHORT).show();
-            }
-        }
-        if (requestCode == REQUEST_IMAGE_PICK) {
-            if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
-                // La permission a été accordée, on peut ouvrir la galerie
-                openGallery();
-            } else {
-                // La permission a été refusée, on affiche un message à l'utilisateur
-                Toast.makeText(getContext(), R.string.permission_denied_read_media_images, Toast.LENGTH_SHORT).show();
-            }
-        }
     }
 
     private void updateDateTimeTextView() {
@@ -489,6 +623,8 @@ public class AddReportFragment extends Fragment implements LocationHelper.Locati
                 selectedDateTime.get(Calendar.MONTH),
                 selectedDateTime.get(Calendar.DAY_OF_MONTH)
         );
+        // An incident cannot be in the future (the API refuses it).
+        datePickerDialog.getDatePicker().setMaxDate(System.currentTimeMillis());
         datePickerDialog.show();
     }
 

@@ -21,4 +21,19 @@
     <string name="error_adding_report_after_multiple_retries">"Error adding report after multiple retries : "</string>
     <string name="error_fetching_validated_reports">"Error fetching validated reports : "</string>
     <string name="report_added_successfully">Report added successfully !</string>
+    <string name="error_network">Keine Verbindung zum SafeSpot-Server.</string>
+    <string name="error_too_many_reports">Zu viele Meldungen aus diesem Netzwerk. Bitte später erneut versuchen.</string>
+    <string name="error_report_refused">Meldung abgelehnt:</string>
+    <string name="play_voice_memo">Sprachnotiz abspielen</string>
+    <string name="stop_voice_memo">Stopp</string>
+    <string name="error_playing_audio">Die Sprachnotiz kann nicht abgespielt werden.</string>
+    <string name="voice_memo_only">Sprachnotiz</string>
+    <string name="dashboard_empty">Noch keine bestätigte Meldung.</string>
+    <string name="dashboard_no_match">Keine Meldung entspricht der Suche.</string>
+    <string name="refresh_button_content_description">Meldungen aktualisieren</string>
+    <string name="map_key_missing">Karte nicht verfügbar: Diese Version hat keinen Google-Maps-Schlüssel (siehe README).</string>
+    <string name="add_photo">Foto hinzufügen</string>
+    <string name="take_photo">Foto aufnehmen</string>
+    <string name="choose_from_gallery">Aus der Galerie wählen</string>
+    <string name="permission_denied_camera">Kamerazugriff verweigert</string>
 </resources>

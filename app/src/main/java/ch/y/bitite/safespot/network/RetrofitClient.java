@@ -52,7 +52,8 @@ public class RetrofitClient {
      */
     public static HttpLoggingInterceptor createLoggingInterceptor() {
         HttpLoggingInterceptor logging = new HttpLoggingInterceptor(message -> Log.d(TAG, "log: " + message));
-        logging.setLevel(HttpLoggingInterceptor.Level.BODY);
+        // Full request/response bodies (images, audio, coordinates) are only logged in debug builds.
+        logging.setLevel(BuildConfig.DEBUG ? HttpLoggingInterceptor.Level.BODY : HttpLoggingInterceptor.Level.NONE);
         return logging;
     }
 

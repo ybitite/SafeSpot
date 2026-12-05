@@ -1,0 +1,27 @@
+# GitHub Actions workflow. To enable it, move this file to .github/workflows/android.yml
+# (pushing workflow files needs a token with the "workflow" scope).
+name: Android CI
+
+on:
+  push:
+    branches: [ master ]
+  pull_request:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Unit tests, lint and debug build
+        # No Maps key needed to compile; the API URL falls back to the emulator default.
+        run: ./gradlew --no-daemon testDebugUnitTest lintDebug assembleDebug
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: reports
+          path: app/build/reports/

@@ -21,4 +21,19 @@
     <string name="error_adding_report_after_multiple_retries">多次重试后添加报告失败 :</string>
     <string name="error_fetching_validated_reports">获取已验证报告失败 :</string>
     <string name="report_added_successfully">报告添加成功！</string>
+    <string name="error_network">无法连接到 SafeSpot 服务器。</string>
+    <string name="error_too_many_reports">此网络发送的报告过多，请稍后再试。</string>
+    <string name="error_report_refused">报告被拒绝：</string>
+    <string name="play_voice_memo">播放语音备忘</string>
+    <string name="stop_voice_memo">停止</string>
+    <string name="error_playing_audio">无法播放语音备忘。</string>
+    <string name="voice_memo_only">语音备忘</string>
+    <string name="dashboard_empty">暂无已验证的报告。</string>
+    <string name="dashboard_no_match">没有符合搜索条件的报告。</string>
+    <string name="refresh_button_content_description">刷新报告</string>
+    <string name="map_key_missing">地图不可用：此版本没有 Google Maps 密钥（见 README）。</string>
+    <string name="add_photo">添加照片</string>
+    <string name="take_photo">拍照</string>
+    <string name="choose_from_gallery">从相册选择</string>
+    <string name="permission_denied_camera">相机权限被拒绝</string>
 </resources>

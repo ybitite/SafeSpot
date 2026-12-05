@@ -8,6 +8,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button; // Importation de Button
 import android.widget.EditText; // Importation de EditText
+import android.widget.Toast;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -100,7 +101,34 @@ public class DashboardFragment extends Fragment implements DashboardButtonCallba
         dashboardViewModel = new ViewModelProvider(requireActivity()).get(DashboardViewModel.class);
 
         // Observe the LiveData of validated reports and update the adapter when the data changes
-        dashboardViewModel.getValidatedReports().observe(getViewLifecycleOwner(), reports -> adapter.setReports(reports));
+        dashboardViewModel.getValidatedReports().observe(getViewLifecycleOwner(), reports -> {
+            adapter.setReports(reports);
+            updateEmptyState();
+        });
+        dashboardViewModel.getIsLoading().observe(getViewLifecycleOwner(), loading -> {
+            binding.dashboardProgress.setVisibility(Boolean.TRUE.equals(loading) ? View.VISIBLE : View.GONE);
+            updateEmptyState();
+        });
+        dashboardViewModel.getErrorMessage().observe(getViewLifecycleOwner(), error -> {
+            if (error != null) {
+                Toast.makeText(getContext(), error, Toast.LENGTH_LONG).show();
+                dashboardViewModel.clearErrorMessage();
+            }
+        });
+    }
+
+    /**
+     * Empty list: explain why (nothing yet, or nothing matching the search) instead of a blank screen.
+     */
+    private void updateEmptyState() {
+        if (binding == null) {
+            return;
+        }
+        boolean empty = adapter.getItemCount() == 0;
+        boolean loading = Boolean.TRUE.equals(dashboardViewModel.getIsLoading().getValue());
+        binding.emptyView.setVisibility(empty && !loading ? View.VISIBLE : View.GONE);
+        boolean searching = searchEditText != null && searchEditText.getText().length() > 0;
+        binding.emptyView.setText(searching ? R.string.dashboard_no_match : R.string.dashboard_empty);
     }
 
     /**
@@ -109,6 +137,7 @@ public class DashboardFragment extends Fragment implements DashboardButtonCallba
     @Override
     public void onDestroyView() {
         super.onDestroyView();
+        adapter.stopAudio();
         binding = null;
     }
 
@@ -128,9 +157,7 @@ public class DashboardFragment extends Fragment implements DashboardButtonCallba
     @Override
     public void onRefreshClicked() {
         // Check if there are existing validated reports and fetch new ones if there are
-        if(dashboardViewModel.getValidatedReports().getValue() != null){
-            dashboardViewModel.fetchValidatedReports();
-        }
+        dashboardViewModel.fetchValidatedReports();
     }
 
     // Ajout de la méthode onSortClicked

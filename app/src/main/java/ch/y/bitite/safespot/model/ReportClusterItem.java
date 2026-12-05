@@ -37,6 +37,8 @@ public class ReportClusterItem implements ClusterItem {
      * The file name of the image associated with the report.
      */
     private final String imageFileName;
+    private final String comment;
+    private final String audio;
 
 
     /**
@@ -51,6 +53,8 @@ public class ReportClusterItem implements ClusterItem {
         this.zIndex = 0.0f;
         this.date = report.getDateTimeString();
         this.imageFileName = report.getImage();
+        this.comment = report.getComment();
+        this.audio = report.getAudio();
     }
 
     /**
@@ -111,5 +115,15 @@ public class ReportClusterItem implements ClusterItem {
      */
     public String getImageFileName() {
         return imageFileName;
+    }
+
+    /** Public comment of the moderator. */
+    public String getComment() {
+        return comment;
+    }
+
+    /** File name of the voice memo, or null. */
+    public String getAudio() {
+        return audio;
     }
 }
